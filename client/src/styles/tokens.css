@@ -1,0 +1,54 @@
+:root {
+  /* Core Surfaces */
+  --color-bg: #0b0f19;
+  --color-surface: #131a2b;
+  --color-surface-elevated: #1a2338;
+  --color-surface-hover: #212c46;
+
+  /* Text Hierarchy */
+  --color-text: #f8fafc;
+  --color-text-muted: #94a3b8;
+  --color-text-subtle: #64748b;
+
+  /* Brand & Accents */
+  --color-primary: #f59e0b;
+  --color-primary-hover: #fbbf24;
+  --color-on-primary: #0b0f19;
+  --color-accent: #38bdf8;
+  --color-accent-soft: rgba(56, 189, 248, 0.14);
+
+  /* Semantic Status */
+  --color-success: #10b981;
+  --color-success-soft: rgba(16, 185, 129, 0.14);
+  --color-warning: #f59e0b;
+  --color-warning-soft: rgba(245, 158, 11, 0.14);
+  --color-danger: #ef4444;
+  --color-danger-soft: rgba(239, 68, 68, 0.14);
+
+  /* Borders & Focus */
+  --color-border: #243049;
+  --color-border-strong: #334155;
+  --color-ring: #f59e0b;
+
+  /* Typography */
+  --font-heading: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Radii */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+
+  /* Spacing & Layout */
+  --header-height: 64px;
+  --sidebar-width: 260px;
+
+  /* Shadows */
+  --shadow-card: 0 20px 48px rgba(3, 7, 18, 0.55);
+  --shadow-sm: 0 4px 14px rgba(3, 7, 18, 0.35);
+
+  /* Motion */
+  --transition-fast: 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}

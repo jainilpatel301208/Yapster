@@ -1,21 +1,48 @@
-import { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Hash, LogOut, Menu, User, X, Zap } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Hash, Lock, LogOut, Menu, User, X, Zap } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { roomsApi } from '../services/api';
 
 const NAV_ITEMS = [
-  { to: '/rooms', label: 'Rooms Directory', icon: Hash },
-  { to: '/profile', label: 'My Profile', icon: User },
+  { to: '/rooms', label: 'Rooms Directory', icon: Hash, end: true },
+  { to: '/profile', label: 'My Profile', icon: User, end: true },
 ];
 
 /**
- * Common authenticated application layout featuring topbar, responsive sidebar,
- * user session badge, and logout action.
+ * Common authenticated application layout featuring topbar, responsive sidebar
+ * with quick room channels, user session badge, and logout action.
  */
 export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarRooms, setSidebarRooms] = useState([]);
+  const [isLoadingChannels, setIsLoadingChannels] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setIsLoadingChannels(true);
+
+    roomsApi
+      .list({ limit: 8 })
+      .then((data) => {
+        if (active) {
+          setSidebarRooms(Array.isArray(data?.rooms) ? data.rooms : []);
+        }
+      })
+      .catch(() => {
+        if (active) setSidebarRooms([]);
+      })
+      .finally(() => {
+        if (active) setIsLoadingChannels(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [location.pathname]);
 
   const handleLogout = () => {
     logout();
@@ -45,10 +72,11 @@ export default function Layout() {
           </NavLink>
 
           <nav className="topbar-nav" aria-label="Primary navigation">
-            {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+            {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
               <NavLink
                 key={to}
                 to={to}
+                end={end}
                 className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
               >
                 <Icon size={16} aria-hidden="true" />
@@ -89,10 +117,11 @@ export default function Layout() {
           <div>
             <p className="sidebar-section-title">Workspace</p>
             <nav className="sidebar-menu">
-              {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+              {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
                 <NavLink
                   key={to}
                   to={to}
+                  end={end}
                   onClick={() => setMobileMenuOpen(false)}
                   className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
                 >
@@ -100,6 +129,35 @@ export default function Layout() {
                   <span>{label}</span>
                 </NavLink>
               ))}
+            </nav>
+          </div>
+
+          <div>
+            <p className="sidebar-section-title">Active Channels</p>
+            <nav className="sidebar-menu" aria-label="Active room channels">
+              {isLoadingChannels ? (
+                <span className="sidebar-empty">Loading channels…</span>
+              ) : sidebarRooms.length === 0 ? (
+                <span className="sidebar-empty">No rooms available</span>
+              ) : (
+                sidebarRooms.map((room) => (
+                  <NavLink
+                    key={room._id}
+                    to={`/rooms/${room._id}`}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `nav-link nav-link--channel${isActive ? ' active' : ''}`
+                    }
+                  >
+                    {room.isPrivate ? (
+                      <Lock size={15} aria-hidden="true" />
+                    ) : (
+                      <Hash size={15} aria-hidden="true" />
+                    )}
+                    <span className="sidebar-channel-name">{room.name}</span>
+                  </NavLink>
+                ))
+              )}
             </nav>
           </div>
 

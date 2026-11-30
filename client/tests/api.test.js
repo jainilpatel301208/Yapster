@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ApiError, apiRequest, authApi } from '../src/services/api.js';
+import {
+  ApiError,
+  apiRequest,
+  authApi,
+  messagesApi,
+  roomsApi,
+} from '../src/services/api.js';
 
 test('authApi.login sends POST /api/auth/login with email identifier and password', async () => {
   const originalFetch = globalThis.fetch;
@@ -77,6 +83,52 @@ test('apiRequest surfaces helpful message on network failure', async () => {
       () => apiRequest('/health', { token: null }),
       (err) => err instanceof ApiError && err.status === 0
     );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('roomsApi.list serializes search, privacy, and pagination params cleanly', async () => {
+  const originalFetch = globalThis.fetch;
+  const urls = [];
+
+  globalThis.fetch = async (url) => {
+    urls.push(url);
+    return new Response(JSON.stringify({ success: true, rooms: [], pagination: {} }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+
+  try {
+    await roomsApi.list({ search: '  dev  ', isPrivate: 'false', page: 2, limit: 6 });
+    await roomsApi.list({ search: '   ', isPrivate: 'all', page: 1 });
+
+    assert.equal(urls[0], '/api/rooms?search=dev&isPrivate=false&page=2&limit=6');
+    assert.equal(urls[1], '/api/rooms?page=1');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('roomsApi.getById and messagesApi.list call expected endpoints', async () => {
+  const originalFetch = globalThis.fetch;
+  const urls = [];
+
+  globalThis.fetch = async (url) => {
+    urls.push(url);
+    return new Response(JSON.stringify({ success: true }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+
+  try {
+    await roomsApi.getById('room_42');
+    await messagesApi.list('room_42', { search: 'hello', page: 1, limit: 20 });
+
+    assert.equal(urls[0], '/api/rooms/room_42');
+    assert.equal(urls[1], '/api/rooms/room_42/messages?search=hello&page=1&limit=20');
   } finally {
     globalThis.fetch = originalFetch;
   }

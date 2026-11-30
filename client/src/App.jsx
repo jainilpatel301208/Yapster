@@ -4,7 +4,8 @@ import Layout from './components/Layout';
 import { ProtectedRoute, PublicOnlyRoute } from './components/RouteGuards';
 import LoginPage from './pages/LoginPage';
 import SignupPage from './pages/SignupPage';
-import WorkspacePage from './pages/WorkspacePage';
+import RoomsPage from './pages/RoomsPage';
+import RoomDetailPage from './pages/RoomDetailPage';
 import ProfilePage from './pages/ProfilePage';
 import NotFoundPage from './pages/NotFoundPage';
 
@@ -24,7 +25,8 @@ export default function App() {
           {/* Protected routes sharing the common workspace Layout */}
           <Route element={<ProtectedRoute />}>
             <Route element={<Layout />}>
-              <Route path="/rooms" element={<WorkspacePage />} />
+              <Route path="/rooms" element={<RoomsPage />} />
+              <Route path="/rooms/:id" element={<RoomDetailPage />} />
               <Route path="/profile" element={<ProfilePage />} />
             </Route>
           </Route>

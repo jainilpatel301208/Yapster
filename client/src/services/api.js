@@ -120,3 +120,50 @@ export const healthApi = {
       token: null,
     }),
 };
+
+function buildQueryString(params = {}) {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value === undefined || value === null || value === '') return;
+    query.set(key, String(value));
+  });
+  const serialized = query.toString();
+  return serialized ? `?${serialized}` : '';
+}
+
+export const roomsApi = {
+  list: ({ search, isPrivate, page, limit } = {}) => {
+    const trimmedSearch = typeof search === 'string' ? search.trim() : '';
+    const privacyParam =
+      typeof isPrivate === 'boolean'
+        ? String(isPrivate)
+        : isPrivate === 'true' || isPrivate === 'false'
+          ? isPrivate
+          : undefined;
+
+    const qs = buildQueryString({
+      search: trimmedSearch || undefined,
+      isPrivate: privacyParam,
+      page,
+      limit,
+    });
+    return apiRequest(`/api/rooms${qs}`, { method: 'GET' });
+  },
+
+  getById: (roomId) =>
+    apiRequest(`/api/rooms/${encodeURIComponent(roomId)}`, { method: 'GET' }),
+};
+
+export const messagesApi = {
+  list: (roomId, { search, page, limit } = {}) => {
+    const trimmedSearch = typeof search === 'string' ? search.trim() : '';
+    const qs = buildQueryString({
+      search: trimmedSearch || undefined,
+      page,
+      limit,
+    });
+    return apiRequest(`/api/rooms/${encodeURIComponent(roomId)}/messages${qs}`, {
+      method: 'GET',
+    });
+  },
+};

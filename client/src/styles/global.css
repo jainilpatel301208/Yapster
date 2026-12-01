@@ -38,7 +38,8 @@ a {
 }
 
 button,
-input {
+input,
+textarea {
   font: inherit;
 }
 
@@ -1155,6 +1156,232 @@ button {
 @media (max-width: 960px) {
   .room-detail-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Day 10: CRUD Modals, Card Actions & Message Composer */
+.btn-danger {
+  background-color: var(--color-danger);
+  color: #ffffff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background-color: #dc2626;
+}
+
+.header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.room-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-bg);
+  color: var(--color-text-muted);
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.icon-btn:hover {
+  color: var(--color-text);
+  border-color: var(--color-border-strong);
+  background-color: var(--color-surface-elevated);
+}
+
+.icon-btn--danger:hover {
+  color: #fecaca;
+  border-color: rgba(239, 68, 68, 0.5);
+  background-color: var(--color-danger-soft);
+}
+
+.detail-manage-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.textarea {
+  resize: vertical;
+  min-height: 76px;
+}
+
+.field-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.room-slug-readonly {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border);
+  color: var(--color-primary);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.privacy-toggle-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.privacy-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-bg);
+  color: var(--color-text-muted);
+  text-align: left;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.privacy-option strong {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--color-text);
+}
+
+.privacy-option span {
+  display: block;
+  font-size: 0.78rem;
+  margin-top: 2px;
+}
+
+.privacy-option:hover {
+  border-color: var(--color-border-strong);
+}
+
+.privacy-option--active {
+  border-color: var(--color-primary);
+  background-color: rgba(245, 158, 11, 0.08);
+  color: var(--color-primary);
+}
+
+/* Modal Dialogs */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background-color: rgba(3, 7, 18, 0.75);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.modal-dialog {
+  width: 100%;
+  max-width: 520px;
+  box-shadow: var(--shadow-card);
+  gap: 16px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.modal-dialog--sm {
+  max-width: 440px;
+}
+
+.modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.modal-title {
+  font-size: 1.2rem;
+}
+
+.modal-close-btn {
+  min-width: 38px;
+  min-height: 38px;
+  padding: 6px;
+}
+
+.modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+.danger-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.danger-icon-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background-color: var(--color-danger-soft);
+  color: #fca5a5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Chat Message Composer */
+.chat-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.chat-composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.chat-composer-input {
+  flex: 1;
+  min-height: 48px;
+  max-height: 140px;
+}
+
+.chat-send-btn {
+  flex-shrink: 0;
+  min-height: 48px;
+}
+
+@media (max-width: 560px) {
+  .privacy-toggle-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .chat-composer-row {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 

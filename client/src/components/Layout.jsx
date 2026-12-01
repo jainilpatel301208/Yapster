@@ -20,6 +20,13 @@ export default function Layout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarRooms, setSidebarRooms] = useState([]);
   const [isLoadingChannels, setIsLoadingChannels] = useState(true);
+  const [channelsTick, setChannelsTick] = useState(0);
+
+  useEffect(() => {
+    const handleRoomsChanged = () => setChannelsTick((n) => n + 1);
+    window.addEventListener('yapster:rooms-changed', handleRoomsChanged);
+    return () => window.removeEventListener('yapster:rooms-changed', handleRoomsChanged);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -42,7 +49,7 @@ export default function Layout() {
     return () => {
       active = false;
     };
-  }, [location.pathname]);
+  }, [location.pathname, channelsTick]);
 
   const handleLogout = () => {
     logout();

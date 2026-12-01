@@ -1,5 +1,15 @@
 const USERNAME_REGEX = /^[a-zA-Z0-9_]+$/;
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+const ROOM_SLUG_REGEX = /^[a-z0-9-]+$/;
+
+/**
+ * Normalize a room name into a lowercase hyphenated slug matching backend Room rules.
+ * @param {string} value
+ * @returns {string}
+ */
+export function normalizeRoomSlug(value) {
+  return (value || '').trim().toLowerCase().replace(/\s+/g, '-');
+}
 
 /**
  * Validate login form inputs.
@@ -63,4 +73,59 @@ export function validateSignupForm(values) {
   }
 
   return errors;
+}
+
+/**
+ * Validate create/edit room form inputs matching backend Room model rules.
+ * @param {{ name?: string, displayName?: string, description?: string, topic?: string }} values
+ * @param {{ isEdit?: boolean }} [options]
+ */
+export function validateRoomForm(values, { isEdit = false } = {}) {
+  const errors = {};
+
+  if (!isEdit) {
+    const slug = normalizeRoomSlug(values.name);
+    if (!slug) {
+      errors.name = 'Room name is required (e.g. dev-squad).';
+    } else if (slug.length < 2) {
+      errors.name = 'Room name must be at least 2 characters.';
+    } else if (slug.length > 40) {
+      errors.name = 'Room name cannot exceed 40 characters.';
+    } else if (!ROOM_SLUG_REGEX.test(slug)) {
+      errors.name = 'Use only lowercase letters, numbers, and hyphens.';
+    }
+  }
+
+  const displayName = (values.displayName || '').trim();
+  if (displayName.length > 50) {
+    errors.displayName = 'Display name cannot exceed 50 characters.';
+  }
+
+  const topic = (values.topic || '').trim();
+  if (topic.length > 120) {
+    errors.topic = 'Topic cannot exceed 120 characters.';
+  }
+
+  const description = (values.description || '').trim();
+  if (description.length > 250) {
+    errors.description = 'Description cannot exceed 250 characters.';
+  }
+
+  return errors;
+}
+
+/**
+ * Validate message composer input matching backend Message model rules.
+ * @param {string} content
+ * @returns {string} Error message or empty string when valid.
+ */
+export function validateMessageContent(content) {
+  const trimmed = (content || '').trim();
+  if (!trimmed) {
+    return 'Please type a message before sending.';
+  }
+  if (trimmed.length > 2000) {
+    return 'Message cannot exceed 2000 characters.';
+  }
+  return '';
 }

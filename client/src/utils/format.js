@@ -47,3 +47,22 @@ export function getMemberCount(room) {
   if (typeof room.memberCount === 'number') return room.memberCount;
   return 0;
 }
+
+/**
+ * Checks whether the given user is the creator/admin of a room.
+ */
+export function isRoomCreator(room, user) {
+  if (!room?.createdBy || !user?._id) return false;
+  const creatorId =
+    typeof room.createdBy === 'object' ? room.createdBy._id : room.createdBy;
+  return Boolean(creatorId && String(creatorId) === String(user._id));
+}
+
+/**
+ * Notifies workspace layout listeners that the rooms directory changed.
+ */
+export function notifyRoomsChanged() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('yapster:rooms-changed'));
+  }
+}

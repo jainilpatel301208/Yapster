@@ -152,6 +152,23 @@ export const roomsApi = {
 
   getById: (roomId) =>
     apiRequest(`/api/rooms/${encodeURIComponent(roomId)}`, { method: 'GET' }),
+
+  create: ({ name, displayName, description, topic, isPrivate }) =>
+    apiRequest('/api/rooms', {
+      method: 'POST',
+      body: { name, displayName, description, topic, isPrivate: Boolean(isPrivate) },
+    }),
+
+  update: (roomId, { displayName, description, topic, isPrivate }) =>
+    apiRequest(`/api/rooms/${encodeURIComponent(roomId)}`, {
+      method: 'PUT',
+      body: { displayName, description, topic, isPrivate: Boolean(isPrivate) },
+    }),
+
+  remove: (roomId) =>
+    apiRequest(`/api/rooms/${encodeURIComponent(roomId)}`, {
+      method: 'DELETE',
+    }),
 };
 
 export const messagesApi = {
@@ -166,4 +183,10 @@ export const messagesApi = {
       method: 'GET',
     });
   },
+
+  send: (roomId, { content, messageType = 'text' }) =>
+    apiRequest(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {
+      method: 'POST',
+      body: { content, messageType },
+    }),
 };

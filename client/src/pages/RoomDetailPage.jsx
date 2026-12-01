@@ -1,21 +1,34 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  CheckCircle2,
   Globe,
   Hash,
   Loader2,
   Lock,
   MessageSquare,
+  Pencil,
   RefreshCw,
   Search,
+  Send,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
+import RoomFormModal from '../components/RoomFormModal';
 import { useAuth } from '../context/AuthContext';
 import { messagesApi, roomsApi } from '../services/api';
-import { formatMessageTime, getMemberCount, getUserInitials } from '../utils/format';
+import {
+  formatMessageTime,
+  getMemberCount,
+  getUserInitials,
+  isRoomCreator,
+  notifyRoomsChanged,
+} from '../utils/format';
+import { validateMessageContent } from '../utils/validation';
 
 const MESSAGE_PAGE_LIMIT = 20;
 
@@ -26,6 +39,8 @@ export default function RoomDetailPage() {
 
 function RoomDetailView({ roomId }) {
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const feedRef = useRef(null);
 
   const [room, setRoom] = useState(null);
   const [isLoadingRoom, setIsLoadingRoom] = useState(true);
@@ -46,6 +61,15 @@ function RoomDetailView({ roomId }) {
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const [messagesError, setMessagesError] = useState('');
   const [refreshTick, setRefreshTick] = useState(0);
+
+  const [messageInput, setMessageInput] = useState('');
+  const [messageFieldError, setMessageFieldError] = useState('');
+  const [sendError, setSendError] = useState('');
+  const [isSending, setIsSending] = useState(false);
+
+  const [statusMessage, setStatusMessage] = useState('');
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -131,6 +155,89 @@ function RoomDetailView({ roomId }) {
     };
   }, [roomId, debouncedSearch, msgPage, refreshTick]);
 
+  const handleUpdateRoom = async (payload) => {
+    const res = await roomsApi.update(roomId, payload);
+    const updated = res?.room;
+    if (updated) {
+      setRoom((prev) => ({
+        ...prev,
+        displayName: updated.displayName,
+        description: updated.description,
+        topic: updated.topic,
+        isPrivate: updated.isPrivate,
+        updatedAt: updated.updatedAt,
+      }));
+    }
+    setIsEditOpen(false);
+    setStatusMessage(res?.message || 'Room settings updated.');
+    notifyRoomsChanged();
+  };
+
+  const handleDeleteRoom = async () => {
+    const res = await roomsApi.remove(roomId);
+    setIsDeleteOpen(false);
+    notifyRoomsChanged();
+    navigate('/rooms', {
+      replace: true,
+      state: {
+        flashMessage: res?.message || `Room '#${room?.name}' deleted.`,
+      },
+    });
+  };
+
+  const submitMessage = async () => {
+    setSendError('');
+    const validationError = validateMessageContent(messageInput);
+    setMessageFieldError(validationError);
+    if (validationError) {
+      return;
+    }
+
+    setIsSending(true);
+    try {
+      const res = await messagesApi.send(roomId, {
+        content: messageInput.trim(),
+      });
+      const created = res?.data;
+      if (created) {
+        setMessages((prev) => {
+          if (prev.some((m) => m._id === created._id)) return prev;
+          return [...prev, created];
+        });
+        setMsgPagination((prev) => ({
+          ...prev,
+          totalMessages: (prev.totalMessages || 0) + 1,
+        }));
+      }
+      setMessageInput('');
+      setMessageFieldError('');
+      requestAnimationFrame(() => {
+        if (feedRef.current) {
+          feedRef.current.scrollTop = feedRef.current.scrollHeight;
+        }
+      });
+    } catch (err) {
+      setSendError(err.message || 'Unable to send message. Please try again.');
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  const handleComposerSubmit = (e) => {
+    e.preventDefault();
+    submitMessage();
+  };
+
+  const handleComposerKeyDown = (e) => {
+    if (e.nativeEvent?.isComposing) return;
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (!isSending) {
+        submitMessage();
+      }
+    }
+  };
+
   if (isLoadingRoom) {
     return (
       <section className="card detail-loading" aria-busy="true">
@@ -168,9 +275,27 @@ function RoomDetailView({ roomId }) {
 
   const members = Array.isArray(room.members) ? room.members : [];
   const memberCount = getMemberCount(room);
+  const canManage = isRoomCreator(room, user);
 
   return (
     <section className="page-stack" aria-labelledby="room-detail-heading">
+      {statusMessage ? (
+        <div className="alert alert-success" role="status">
+          <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: '2px' }} aria-hidden="true" />
+          <div className="error-banner-body">
+            <span>{statusMessage}</span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setStatusMessage('')}
+              aria-label="Dismiss notification"
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="card room-detail-header">
         <div className="room-detail-nav">
           <Link to="/rooms" className="back-link">
@@ -203,6 +328,27 @@ function RoomDetailView({ roomId }) {
                 {memberCount} {memberCount === 1 ? 'member' : 'members'}
               </span>
             </span>
+
+            {canManage ? (
+              <div className="detail-manage-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setIsEditOpen(true)}
+                >
+                  <Pencil size={14} aria-hidden="true" />
+                  <span>Edit Room</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={() => setIsDeleteOpen(true)}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                  <span>Delete</span>
+                </button>
+              </div>
+            ) : null}
           </div>
         </div>
 
@@ -285,7 +431,7 @@ function RoomDetailView({ roomId }) {
             </div>
           ) : null}
 
-          <div className="chat-feed" aria-live="polite">
+          <div ref={feedRef} className="chat-feed" aria-live="polite">
             {isLoadingMessages ? (
               <div className="chat-loading" aria-busy="true">
                 <Loader2 size={20} className="spin" style={{ color: 'var(--color-primary)' }} aria-hidden="true" />
@@ -300,7 +446,7 @@ function RoomDetailView({ roomId }) {
                 <p className="empty-state-copy">
                   {debouncedSearch
                     ? `Nothing matched "${debouncedSearch}" in #${room.name}.`
-                    : `No messages have been posted in #${room.name} yet.`}
+                    : `Be the first to yap in #${room.name} using the composer below.`}
                 </p>
               </div>
             ) : (
@@ -370,12 +516,69 @@ function RoomDetailView({ roomId }) {
             )}
           </div>
 
-          <div className="chat-readonly-footer">
-            <span>
-              Live data synced from <code className="mono">/api/rooms/{room._id}/messages</code>.
-              Create, edit, and delete flows arrive on Day 10.
-            </span>
-          </div>
+          <form className="chat-composer" onSubmit={handleComposerSubmit} noValidate>
+            {sendError ? (
+              <div className="alert alert-error" role="alert">
+                <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '2px' }} aria-hidden="true" />
+                <span>{sendError}</span>
+              </div>
+            ) : null}
+
+            <div className="chat-composer-row">
+              <label htmlFor="message-composer-input" className="sr-only">
+                Write a message to #{room.name}
+              </label>
+              <textarea
+                id="message-composer-input"
+                rows={2}
+                value={messageInput}
+                onChange={(e) => {
+                  setMessageInput(e.target.value);
+                  if (messageFieldError) setMessageFieldError('');
+                }}
+                onKeyDown={handleComposerKeyDown}
+                placeholder={`Type your message in #${room.name}…`}
+                className={`input textarea chat-composer-input${
+                  messageFieldError ? ' input-error' : ''
+                }`}
+                maxLength={2000}
+                disabled={isSending}
+                aria-invalid={Boolean(messageFieldError)}
+                aria-describedby={messageFieldError ? 'composer-error' : 'composer-hint'}
+              />
+
+              <button
+                type="submit"
+                className="btn btn-primary chat-send-btn"
+                disabled={isSending}
+              >
+                {isSending ? (
+                  <>
+                    <Loader2 size={16} className="spin" aria-hidden="true" />
+                    <span>Sending…</span>
+                  </>
+                ) : (
+                  <>
+                    <Send size={16} aria-hidden="true" />
+                    <span>Send</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="field-meta-row">
+              {messageFieldError ? (
+                <span id="composer-error" className="field-error">
+                  {messageFieldError}
+                </span>
+              ) : (
+                <span id="composer-hint" className="field-hint">
+                  Enter to send • Shift+Enter for new line
+                </span>
+              )}
+              <span className="field-hint">{messageInput.trim().length}/2000</span>
+            </div>
+          </form>
         </div>
 
         <aside className="card members-panel" aria-label="Squad members">
@@ -428,6 +631,21 @@ function RoomDetailView({ roomId }) {
           )}
         </aside>
       </div>
+
+      <RoomFormModal
+        isOpen={isEditOpen}
+        mode="edit"
+        initialRoom={room}
+        onClose={() => setIsEditOpen(false)}
+        onSubmit={handleUpdateRoom}
+      />
+
+      <ConfirmDeleteModal
+        isOpen={isDeleteOpen}
+        room={room}
+        onClose={() => setIsDeleteOpen(false)}
+        onConfirm={handleDeleteRoom}
+      />
     </section>
   );
 }

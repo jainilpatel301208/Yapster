@@ -2,19 +2,26 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Globe,
   Hash,
   Lock,
+  Pencil,
+  Plus,
   RefreshCw,
   Search,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
+import RoomFormModal from '../components/RoomFormModal';
+import { useAuth } from '../context/AuthContext';
 import { healthApi, roomsApi } from '../services/api';
-import { getMemberCount } from '../utils/format';
+import { getMemberCount, isRoomCreator, notifyRoomsChanged } from '../utils/format';
 
 const PAGE_LIMIT = 6;
 
@@ -25,6 +32,10 @@ const PRIVACY_FILTERS = [
 ];
 
 export default function RoomsPage() {
+  const { user } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [privacyFilter, setPrivacyFilter] = useState('all');
@@ -42,6 +53,18 @@ export default function RoomsPage() {
   const [error, setError] = useState('');
   const [healthStatus, setHealthStatus] = useState('Checking…');
   const [refreshTick, setRefreshTick] = useState(0);
+
+  const [flashMessage, setFlashMessage] = useState('');
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editingRoom, setEditingRoom] = useState(null);
+  const [deletingRoom, setDeletingRoom] = useState(null);
+
+  useEffect(() => {
+    if (location.state?.flashMessage) {
+      setFlashMessage(location.state.flashMessage);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.pathname, location.state, navigate]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -124,10 +147,57 @@ export default function RoomsPage() {
     setPage(1);
   }, []);
 
+  const handleCreateRoom = async (payload) => {
+    const res = await roomsApi.create(payload);
+    setIsCreateOpen(false);
+    setFlashMessage(res?.message || `Room '#${res?.room?.name}' created.`);
+    setPage(1);
+    setRefreshTick((n) => n + 1);
+    notifyRoomsChanged();
+  };
+
+  const handleUpdateRoom = async (payload) => {
+    if (!editingRoom) return;
+    const res = await roomsApi.update(editingRoom._id, payload);
+    setEditingRoom(null);
+    setFlashMessage(res?.message || `Room '#${editingRoom.name}' updated.`);
+    setRefreshTick((n) => n + 1);
+    notifyRoomsChanged();
+  };
+
+  const handleDeleteRoom = async (room) => {
+    const res = await roomsApi.remove(room._id);
+    setDeletingRoom(null);
+    setFlashMessage(res?.message || `Room '#${room.name}' deleted.`);
+    if (rooms.length === 1 && page > 1) {
+      setPage((p) => p - 1);
+    } else {
+      setRefreshTick((n) => n + 1);
+    }
+    notifyRoomsChanged();
+  };
+
   const hasActiveFilters = Boolean(debouncedSearch || privacyFilter !== 'all');
 
   return (
     <section className="page-stack" aria-labelledby="rooms-heading">
+      {flashMessage ? (
+        <div className="alert alert-success" role="status">
+          <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: '2px' }} aria-hidden="true" />
+          <div className="error-banner-body">
+            <span>{flashMessage}</span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setFlashMessage('')}
+              aria-label="Dismiss notification"
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="card">
         <div className="page-header" style={{ marginBottom: 0 }}>
           <div>
@@ -135,19 +205,30 @@ export default function RoomsPage() {
               Discover Squad Rooms
             </h1>
             <p className="page-subtitle">
-              Browse live topic channels and jump into active squad conversations.
+              Browse live topic channels, spin up new rooms, and manage your squad spaces.
             </p>
           </div>
 
-          <span className="status-pill" aria-live="polite">
-            <span
-              className={`status-dot ${
-                healthStatus === 'API Offline' ? 'offline' : 'online'
-              }`}
-              aria-hidden="true"
-            />
-            <span>{healthStatus}</span>
-          </span>
+          <div className="header-actions">
+            <span className="status-pill" aria-live="polite">
+              <span
+                className={`status-dot ${
+                  healthStatus === 'API Offline' ? 'offline' : 'online'
+                }`}
+                aria-hidden="true"
+              />
+              <span>{healthStatus}</span>
+            </span>
+
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setIsCreateOpen(true)}
+            >
+              <Plus size={17} aria-hidden="true" />
+              <span>Create Room</span>
+            </button>
+          </div>
         </div>
 
         <div className="rooms-toolbar">
@@ -241,13 +322,22 @@ export default function RoomsPage() {
           <p className="empty-state-copy">
             {hasActiveFilters
               ? 'Try another search keyword or reset your privacy filter.'
-              : 'Once rooms are created in Yapster, they will appear right here.'}
+              : 'Create the first Yap room for your squad to start chatting.'}
           </p>
           {hasActiveFilters ? (
             <button type="button" className="btn btn-secondary" onClick={handleClearFilters}>
               Clear filters
             </button>
-          ) : null}
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setIsCreateOpen(true)}
+            >
+              <Plus size={16} aria-hidden="true" />
+              <span>Create First Room</span>
+            </button>
+          )}
         </div>
       ) : (
         <>
@@ -270,6 +360,7 @@ export default function RoomsPage() {
             {rooms.map((room) => {
               const memberCount = getMemberCount(room);
               const creatorName = room.createdBy?.username || 'squad';
+              const canManage = isRoomCreator(room, user);
 
               return (
                 <article key={room._id} className="card room-card">
@@ -319,10 +410,35 @@ export default function RoomsPage() {
                       <span className="room-meta-item">by @{creatorName}</span>
                     </div>
 
-                    <Link to={`/rooms/${room._id}`} className="room-open-link">
-                      <span>Open Room</span>
-                      <ArrowRight size={15} aria-hidden="true" />
-                    </Link>
+                    <div className="room-card-actions">
+                      {canManage ? (
+                        <>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => setEditingRoom(room)}
+                            aria-label={`Edit #${room.name}`}
+                            title="Edit room"
+                          >
+                            <Pencil size={15} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn icon-btn--danger"
+                            onClick={() => setDeletingRoom(room)}
+                            aria-label={`Delete #${room.name}`}
+                            title="Delete room"
+                          >
+                            <Trash2 size={15} aria-hidden="true" />
+                          </button>
+                        </>
+                      ) : null}
+
+                      <Link to={`/rooms/${room._id}`} className="room-open-link">
+                        <span>Open Room</span>
+                        <ArrowRight size={15} aria-hidden="true" />
+                      </Link>
+                    </div>
                   </div>
                 </article>
               );
@@ -357,6 +473,28 @@ export default function RoomsPage() {
           </nav>
         </>
       )}
+
+      <RoomFormModal
+        isOpen={isCreateOpen}
+        mode="create"
+        onClose={() => setIsCreateOpen(false)}
+        onSubmit={handleCreateRoom}
+      />
+
+      <RoomFormModal
+        isOpen={Boolean(editingRoom)}
+        mode="edit"
+        initialRoom={editingRoom}
+        onClose={() => setEditingRoom(null)}
+        onSubmit={handleUpdateRoom}
+      />
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(deletingRoom)}
+        room={deletingRoom}
+        onClose={() => setDeletingRoom(null)}
+        onConfirm={handleDeleteRoom}
+      />
     </section>
   );
 }

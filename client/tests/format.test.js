@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatMessageTime, getMemberCount, getUserInitials } from '../src/utils/format.js';
+import {
+  formatMessageTime,
+  getMemberCount,
+  getUserInitials,
+  isRoomCreator,
+} from '../src/utils/format.js';
 
 test('getUserInitials handles single, multi-part, and empty usernames', () => {
   assert.equal(getUserInitials('jainil'), 'JA');
@@ -20,4 +25,11 @@ test('formatMessageTime handles invalid and valid timestamps', () => {
   assert.equal(formatMessageTime('not-a-date'), '');
   const formatted = formatMessageTime(new Date().toISOString());
   assert.ok(formatted.length > 0);
+});
+
+test('isRoomCreator handles populated objects, string IDs, and missing values', () => {
+  assert.equal(isRoomCreator({ createdBy: { _id: 'u1' } }, { _id: 'u1' }), true);
+  assert.equal(isRoomCreator({ createdBy: 'u1' }, { _id: 'u1' }), true);
+  assert.equal(isRoomCreator({ createdBy: { _id: 'u2' } }, { _id: 'u1' }), false);
+  assert.equal(isRoomCreator(null, { _id: 'u1' }), false);
 });

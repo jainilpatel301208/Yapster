@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateLoginForm, validateSignupForm } from '../src/utils/validation.js';
+import {
+  normalizeRoomSlug,
+  validateLoginForm,
+  validateMessageContent,
+  validateRoomForm,
+  validateSignupForm,
+} from '../src/utils/validation.js';
 
 test('validateLoginForm rejects empty identifier and password', () => {
   const errors = validateLoginForm({ identifier: '   ', password: '' });
@@ -38,4 +44,27 @@ test('validateSignupForm accepts valid signup payload', () => {
     confirmPassword: 'password123',
   });
   assert.deepEqual(errors, {});
+});
+
+test('validateRoomForm normalizes slug and enforces create/edit limits', () => {
+  assert.equal(normalizeRoomSlug('  Dev Squad  '), 'dev-squad');
+
+  const invalid = validateRoomForm({ name: 'a', displayName: 'x'.repeat(51) });
+  assert.equal(invalid.name, 'Room name must be at least 2 characters.');
+  assert.equal(invalid.displayName, 'Display name cannot exceed 50 characters.');
+
+  const invalidChars = validateRoomForm({ name: 'dev_squad!' });
+  assert.equal(invalidChars.name, 'Use only lowercase letters, numbers, and hyphens.');
+
+  const validCreate = validateRoomForm({ name: 'Dev Squad', topic: 'React' });
+  assert.deepEqual(validCreate, {});
+
+  const validEdit = validateRoomForm({ name: '', displayName: 'Updated' }, { isEdit: true });
+  assert.deepEqual(validEdit, {});
+});
+
+test('validateMessageContent rejects empty or oversized messages', () => {
+  assert.equal(validateMessageContent('   '), 'Please type a message before sending.');
+  assert.equal(validateMessageContent('a'.repeat(2001)), 'Message cannot exceed 2000 characters.');
+  assert.equal(validateMessageContent('Hello squad!'), '');
 });

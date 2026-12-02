@@ -1,3 +1,4 @@
+import http from 'http';
 import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
@@ -7,14 +8,21 @@ import healthRoutes from './routes/healthRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import roomRoutes from './routes/roomRoutes.js';
 import { notFound, errorHandler } from './middlewares/errorHandler.js';
+import { initChatSocket } from './socket/chatSocket.js';
 
 // Load environment variables
 dotenv.config();
 
-// Connect to Database
-connectDB();
+// Connect to Database (skipped automatically in unit test mode)
+if (process.env.NODE_ENV !== 'test') {
+  connectDB();
+}
 
 const app = express();
+const httpServer = http.createServer(app);
+const { io } = initChatSocket(httpServer);
+
+app.set('io', io);
 
 // Standard Middlewares
 app.use(cors());
@@ -48,6 +56,11 @@ app.get('/', (req, res) => {
         list: 'GET /api/rooms/:roomId/messages (Supports ?search=&page=&limit=)',
         send: 'POST /api/rooms/:roomId/messages (Requires Auth)',
       },
+      realtime: {
+        transport: 'Socket.io (JWT handshake via auth.token or Authorization Bearer header)',
+        clientEvents: ['room:join', 'room:leave', 'message:send', 'typing:start', 'typing:stop'],
+        serverEvents: ['message:new', 'room:presence', 'typing:update'],
+      },
     },
   });
 });
@@ -63,8 +76,13 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 5001;
 
-const server = app.listen(PORT, () => {
-  console.log(`🚀 [Yapster Server] Running on http://localhost:${PORT} in ${process.env.NODE_ENV || 'development'} mode`);
-});
+if (process.env.NODE_ENV !== 'test') {
+  httpServer.listen(PORT, () => {
+    console.log(
+      `🚀 [Yapster Server] Running on http://localhost:${PORT} in ${process.env.NODE_ENV || 'development'} mode (HTTP + Socket.io)`
+    );
+  });
+}
 
+export { app, httpServer, io };
 export default app;

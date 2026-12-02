@@ -1,50 +1,62 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 
+export class AuthError extends Error {
+  constructor(message, statusCode = 401) {
+    super(message);
+    this.name = 'AuthError';
+    this.statusCode = statusCode;
+  }
+}
+
 /**
- * Middleware to protect private routes
- * Verifies JWT token in Authorization header
+ * Verify a raw JWT and load the corresponding user without password.
+ * Shared by HTTP route protection and Socket.io handshake auth.
+ * @param {string} token
  */
-export const protect = async (req, res, next) => {
-  let token;
-
-  if (
-    req.headers.authorization &&
-    req.headers.authorization.startsWith('Bearer')
-  ) {
-    try {
-      // Extract token from 'Bearer <token>'
-      token = req.headers.authorization.split(' ')[1];
-
-      // Verify token
-      const secret = process.env.JWT_SECRET || 'super_secret_yapster_jwt_key_2026';
-      const decoded = jwt.verify(token, secret);
-
-      // Attach user object to request (excluding password)
-      const user = await User.findById(decoded.id).select('-password');
-      if (!user) {
-        return res.status(401).json({
-          success: false,
-          message: 'Not authorized: User belonging to this token no longer exists.',
-        });
-      }
-
-      req.user = user;
-      return next();
-    } catch (error) {
-      console.error('JWT Verification Error:', error.message);
-      return res.status(401).json({
-        success: false,
-        message: 'Not authorized: Invalid or expired token.',
-      });
-    }
+export async function verifyAuthToken(token) {
+  if (!token || typeof token !== 'string') {
+    throw new AuthError('Not authorized: Access denied, no token provided.');
   }
 
-  // If no Bearer token provided in header
-  if (!token) {
+  let decoded;
+  try {
+    const secret = process.env.JWT_SECRET || 'super_secret_yapster_jwt_key_2026';
+    decoded = jwt.verify(token, secret);
+  } catch (error) {
+    console.error('JWT Verification Error:', error.message);
+    throw new AuthError('Not authorized: Invalid or expired token.');
+  }
+
+  const user = await User.findById(decoded.id).select('-password');
+  if (!user) {
+    throw new AuthError('Not authorized: User belonging to this token no longer exists.');
+  }
+
+  return user;
+}
+
+/**
+ * Middleware to protect private routes.
+ * Verifies JWT token in Authorization header.
+ */
+export const protect = async (req, res, next) => {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) {
     return res.status(401).json({
       success: false,
       message: 'Not authorized: Access denied, no token provided.',
+    });
+  }
+
+  try {
+    const token = header.split(' ')[1];
+    req.user = await verifyAuthToken(token);
+    return next();
+  } catch (error) {
+    return res.status(error.statusCode || 401).json({
+      success: false,
+      message: error.message || 'Not authorized: Invalid or expired token.',
     });
   }
 };

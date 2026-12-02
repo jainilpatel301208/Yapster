@@ -1,8 +1,13 @@
 import Message from '../models/Message.js';
-import Room from '../models/Room.js';
+import {
+  createRoomMessage,
+  roomChannel,
+  ServiceError,
+  verifyRoomAccess,
+} from '../services/chatService.js';
 
 /**
- * @desc   Send a message to a room (Related entity creation)
+ * @desc   Send a message to a room (REST + real-time Socket.io broadcast)
  * @route  POST /api/rooms/:roomId/messages
  * @access Private (Requires JWT)
  */
@@ -11,43 +16,20 @@ export const sendMessage = async (req, res, next) => {
     const { roomId } = req.params;
     const { content, messageType } = req.body;
 
-    if (!content || !content.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Message content cannot be empty.',
-      });
-    }
-
-    // Verify target room exists
-    const room = await Room.findById(roomId);
-    if (!room) {
-      return res.status(404).json({
-        success: false,
-        message: 'Room not found.',
-      });
-    }
-
-    // If private room, verify user is a member
-    if (room.isPrivate && !room.members.includes(req.user._id)) {
-      return res.status(403).json({
-        success: false,
-        message: 'Access denied: You must be a member of this private room to send messages.',
-      });
-    }
-
-    // Create the message
-    const newMessage = await Message.create({
+    const populatedMessage = await createRoomMessage({
       roomId,
       senderId: req.user._id,
-      content: content.trim(),
-      messageType: messageType || 'text',
+      content,
+      messageType,
     });
 
-    // Populate sender info for immediate UI rendering
-    const populatedMessage = await Message.findById(newMessage._id).populate(
-      'senderId',
-      'username email avatar status'
-    );
+    const io = req.app?.get('io');
+    if (io) {
+      io.to(roomChannel(roomId)).emit('message:new', {
+        roomId: String(roomId),
+        message: populatedMessage,
+      });
+    }
 
     res.status(201).json({
       success: true,
@@ -55,6 +37,12 @@ export const sendMessage = async (req, res, next) => {
       data: populatedMessage,
     });
   } catch (error) {
+    if (error instanceof ServiceError) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message,
+      });
+    }
     if (error.name === 'CastError') {
       return res.status(404).json({ success: false, message: 'Invalid Room ID format.' });
     }
@@ -72,32 +60,14 @@ export const getRoomMessages = async (req, res, next) => {
     const { roomId } = req.params;
     const { search } = req.query;
 
-    // Verify target room exists
-    const room = await Room.findById(roomId);
-    if (!room) {
-      return res.status(404).json({
-        success: false,
-        message: 'Room not found.',
-      });
-    }
+    await verifyRoomAccess(roomId, req.user._id);
 
-    // If private room, verify user is a member
-    if (room.isPrivate && !room.members.includes(req.user._id)) {
-      return res.status(403).json({
-        success: false,
-        message: 'Access denied: You do not have access to messages in this private room.',
-      });
-    }
-
-    // Query builder
     const query = { roomId };
 
-    // Search filter within messages
     if (search && search.trim()) {
       query.content = { $regex: search.trim(), $options: 'i' };
     }
 
-    // Pagination setup
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const skip = (page - 1) * limit;
@@ -105,7 +75,6 @@ export const getRoomMessages = async (req, res, next) => {
     const totalMessages = await Message.countDocuments(query);
     const totalPages = Math.ceil(totalMessages / limit) || 1;
 
-    // Fetch messages sorted newest first or chronological
     const messages = await Message.find(query)
       .populate('senderId', 'username email avatar status')
       .sort({ createdAt: -1 })
@@ -123,9 +92,15 @@ export const getRoomMessages = async (req, res, next) => {
         totalPages,
         hasMore: page < totalPages,
       },
-      messages: messages.reverse(), // Reverse so earliest in current batch appears first for chat timeline
+      messages: messages.reverse(),
     });
   } catch (error) {
+    if (error instanceof ServiceError) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message,
+      });
+    }
     if (error.name === 'CastError') {
       return res.status(404).json({ success: false, message: 'Invalid Room ID format.' });
     }

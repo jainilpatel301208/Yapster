@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Hash, Lock, LogOut, Menu, User, X, Zap } from 'lucide-react';
+import { Hash, Lock, LogOut, Menu, User, Wifi, WifiOff, X, Zap } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useSocket } from '../context/SocketContext';
 import { roomsApi } from '../services/api';
 
 const NAV_ITEMS = [
@@ -15,6 +16,7 @@ const NAV_ITEMS = [
  */
 export default function Layout() {
   const { user, logout } = useAuth();
+  const { connectionStatus, reconnect } = useSocket();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -169,10 +171,45 @@ export default function Layout() {
           </div>
 
           <div className="sidebar-footer">
-            <span className="status-pill" style={{ alignSelf: 'flex-start' }}>
-              <span className="status-dot online" aria-hidden="true" />
-              JWT Session Active
-            </span>
+            <div className="sidebar-socket-row">
+              <span className="status-pill" style={{ alignSelf: 'flex-start' }}>
+                <span
+                  className={`status-dot ${
+                    connectionStatus === 'connected'
+                      ? 'online'
+                      : connectionStatus === 'connecting' || connectionStatus === 'reconnecting'
+                        ? 'yapping'
+                        : 'offline'
+                  }`}
+                  aria-hidden="true"
+                />
+                {connectionStatus === 'connected' ? (
+                  <>
+                    <Wifi size={12} aria-hidden="true" />
+                    <span>Real-Time Live</span>
+                  </>
+                ) : connectionStatus === 'connecting' || connectionStatus === 'reconnecting' ? (
+                  <span>
+                    {connectionStatus === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
+                  </span>
+                ) : (
+                  <>
+                    <WifiOff size={12} aria-hidden="true" />
+                    <span>Socket Offline</span>
+                  </>
+                )}
+              </span>
+
+              {connectionStatus === 'error' ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs"
+                  onClick={reconnect}
+                >
+                  Retry
+                </button>
+              ) : null}
+            </div>
             <p>
               Signed in as <strong style={{ color: 'var(--color-text)' }}>@{user?.username}</strong>
             </p>

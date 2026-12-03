@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowDown,
   ArrowLeft,
   CheckCircle2,
   Globe,
@@ -14,13 +15,21 @@ import {
   Send,
   Trash2,
   Users,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import RoomFormModal from '../components/RoomFormModal';
 import { useAuth } from '../context/AuthContext';
+import { useSocket } from '../context/SocketContext';
 import { messagesApi, roomsApi } from '../services/api';
+import {
+  emitWithAck,
+  formatTypingLabel,
+  mergeRoomMembersWithPresence,
+  messageMatchesSearch,
+} from '../services/socket';
 import {
   formatMessageTime,
   getMemberCount,
@@ -31,6 +40,7 @@ import {
 import { validateMessageContent } from '../utils/validation';
 
 const MESSAGE_PAGE_LIMIT = 20;
+const TYPING_STOP_DELAY_MS = 2500;
 
 export default function RoomDetailPage() {
   const { id: roomId } = useParams();
@@ -39,8 +49,17 @@ export default function RoomDetailPage() {
 
 function RoomDetailView({ roomId }) {
   const { user } = useAuth();
+  const { socket, isConnected, connectionStatus, connectionError, reconnect } = useSocket();
   const navigate = useNavigate();
+
   const feedRef = useRef(null);
+  const debouncedSearchRef = useRef('');
+  const userIdRef = useRef('');
+  const knownMessageIdsRef = useRef(new Set());
+  const isTypingRef = useRef(false);
+  const typingTimerRef = useRef(null);
+  const prevScrollHeightRef = useRef(null);
+  const shouldScrollInitialRef = useRef(true);
 
   const [room, setRoom] = useState(null);
   const [isLoadingRoom, setIsLoadingRoom] = useState(true);
@@ -62,6 +81,11 @@ function RoomDetailView({ roomId }) {
   const [messagesError, setMessagesError] = useState('');
   const [refreshTick, setRefreshTick] = useState(0);
 
+  const [onlineUsers, setOnlineUsers] = useState([]);
+  const [typingUsers, setTypingUsers] = useState([]);
+  const [roomSocketError, setRoomSocketError] = useState('');
+  const [hasUnreadBelow, setHasUnreadBelow] = useState(false);
+
   const [messageInput, setMessageInput] = useState('');
   const [messageFieldError, setMessageFieldError] = useState('');
   const [sendError, setSendError] = useState('');
@@ -71,10 +95,45 @@ function RoomDetailView({ roomId }) {
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
+  debouncedSearchRef.current = debouncedSearch;
+  userIdRef.current = user?._id ? String(user._id) : '';
+
+  const isFeedNearBottom = useCallback(() => {
+    const el = feedRef.current;
+    if (!el) return true;
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  }, []);
+
+  const scrollFeedToBottom = useCallback((behavior = 'auto') => {
+    const el = feedRef.current;
+    if (!el) return;
+    if (typeof el.scrollTo === 'function') {
+      el.scrollTo({ top: el.scrollHeight, behavior });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
+    setHasUnreadBelow(false);
+  }, []);
+
+  const stopTyping = useCallback(() => {
+    if (typingTimerRef.current) {
+      clearTimeout(typingTimerRef.current);
+      typingTimerRef.current = null;
+    }
+    if (isTypingRef.current) {
+      isTypingRef.current = false;
+      if (socket && socket.connected) {
+        socket.emit('typing:stop', { roomId });
+      }
+    }
+  }, [socket, roomId]);
+
   useEffect(() => {
     const timer = setTimeout(() => {
-      setDebouncedSearch(searchInput.trim());
+      const next = searchInput.trim();
+      setDebouncedSearch(next);
       setMsgPage(1);
+      shouldScrollInitialRef.current = true;
     }, 300);
     return () => clearTimeout(timer);
   }, [searchInput]);
@@ -122,6 +181,12 @@ function RoomDetailView({ roomId }) {
       .then((data) => {
         if (!active) return;
         const incoming = Array.isArray(data?.messages) ? data.messages : [];
+        if (msgPage === 1 && !debouncedSearch) {
+          knownMessageIdsRef.current = new Set(incoming.map((m) => m._id));
+        } else {
+          incoming.forEach((m) => knownMessageIdsRef.current.add(m._id));
+        }
+
         setMsgPagination(
           data?.pagination || {
             page: msgPage,
@@ -138,6 +203,17 @@ function RoomDetailView({ roomId }) {
           const olderUnique = incoming.filter((m) => !seen.has(m._id));
           return [...olderUnique, ...prev];
         });
+
+        requestAnimationFrame(() => {
+          if (msgPage === 1 && shouldScrollInitialRef.current && !debouncedSearch) {
+            shouldScrollInitialRef.current = false;
+            scrollFeedToBottom('auto');
+          } else if (msgPage > 1 && prevScrollHeightRef.current !== null && feedRef.current) {
+            const diff = feedRef.current.scrollHeight - prevScrollHeightRef.current;
+            feedRef.current.scrollTop = Math.max(0, diff);
+            prevScrollHeightRef.current = null;
+          }
+        });
       })
       .catch((err) => {
         if (!active) return;
@@ -153,7 +229,120 @@ function RoomDetailView({ roomId }) {
     return () => {
       active = false;
     };
-  }, [roomId, debouncedSearch, msgPage, refreshTick]);
+  }, [roomId, debouncedSearch, msgPage, refreshTick, scrollFeedToBottom]);
+
+  // Clear ephemeral typing state when socket disconnects
+  useEffect(() => {
+    if (!isConnected) {
+      setTypingUsers([]);
+      isTypingRef.current = false;
+      if (typingTimerRef.current) {
+        clearTimeout(typingTimerRef.current);
+        typingTimerRef.current = null;
+      }
+    }
+  }, [isConnected]);
+
+  // Real-time Socket.io room subscription (join, messages, presence, typing, leave)
+  useEffect(() => {
+    if (!socket) {
+      setOnlineUsers([]);
+      setTypingUsers([]);
+      return undefined;
+    }
+
+    let active = true;
+
+    const joinCurrentRoom = async () => {
+      if (!socket.connected) return;
+      try {
+        const res = await emitWithAck(socket, 'room:join', { roomId });
+        if (!active) return;
+        setRoomSocketError('');
+        setOnlineUsers(Array.isArray(res.onlineUsers) ? res.onlineUsers : []);
+        setTypingUsers(Array.isArray(res.typingUsers) ? res.typingUsers : []);
+      } catch (err) {
+        if (!active) return;
+        setRoomSocketError(err.message || 'Unable to join real-time room channel.');
+      }
+    };
+
+    const handleMessageNew = (payload) => {
+      if (!payload || String(payload.roomId) !== String(roomId) || !payload.message) {
+        return;
+      }
+
+      const incoming = payload.message;
+      const matchesFilter = messageMatchesSearch(incoming, debouncedSearchRef.current);
+      const senderId = incoming.senderId?._id || incoming.senderId;
+      const isSelfMsg = Boolean(
+        userIdRef.current && senderId && String(senderId) === userIdRef.current
+      );
+      const shouldAutoScroll = isSelfMsg || isFeedNearBottom();
+
+      const isNewMessage = !knownMessageIdsRef.current.has(incoming._id);
+      if (isNewMessage) {
+        knownMessageIdsRef.current.add(incoming._id);
+        setMsgPagination((prev) => ({
+          ...prev,
+          totalMessages: (prev.totalMessages || 0) + 1,
+        }));
+      }
+
+      if (matchesFilter) {
+        setMessages((prev) => {
+          if (prev.some((m) => m._id === incoming._id)) return prev;
+          return [...prev, incoming];
+        });
+
+        if (shouldAutoScroll) {
+          requestAnimationFrame(() => scrollFeedToBottom('smooth'));
+        } else if (!isSelfMsg) {
+          setHasUnreadBelow(true);
+        }
+      }
+    };
+
+    const handleRoomPresence = (payload) => {
+      if (!payload || String(payload.roomId) !== String(roomId)) return;
+      setOnlineUsers(Array.isArray(payload.onlineUsers) ? payload.onlineUsers : []);
+    };
+
+    const handleTypingUpdate = (payload) => {
+      if (!payload || String(payload.roomId) !== String(roomId)) return;
+      setTypingUsers(Array.isArray(payload.typingUsers) ? payload.typingUsers : []);
+    };
+
+    socket.on('connect', joinCurrentRoom);
+    socket.on('message:new', handleMessageNew);
+    socket.on('room:presence', handleRoomPresence);
+    socket.on('typing:update', handleTypingUpdate);
+
+    if (socket.connected) {
+      joinCurrentRoom();
+    }
+
+    return () => {
+      active = false;
+      if (typingTimerRef.current) {
+        clearTimeout(typingTimerRef.current);
+        typingTimerRef.current = null;
+      }
+      if (isTypingRef.current && socket.connected) {
+        socket.emit('typing:stop', { roomId });
+      }
+      isTypingRef.current = false;
+
+      if (socket.connected) {
+        socket.emit('room:leave', { roomId });
+      }
+
+      socket.off('connect', joinCurrentRoom);
+      socket.off('message:new', handleMessageNew);
+      socket.off('room:presence', handleRoomPresence);
+      socket.off('typing:update', handleTypingUpdate);
+    };
+  }, [socket, roomId, isFeedNearBottom, scrollFeedToBottom]);
 
   const handleUpdateRoom = async (payload) => {
     const res = await roomsApi.update(roomId, payload);
@@ -185,6 +374,29 @@ function RoomDetailView({ roomId }) {
     });
   };
 
+  const appendCreatedMessage = useCallback(
+    (created) => {
+      if (!created?._id) return;
+      const isNew = !knownMessageIdsRef.current.has(created._id);
+      if (isNew) {
+        knownMessageIdsRef.current.add(created._id);
+        setMsgPagination((prev) => ({
+          ...prev,
+          totalMessages: (prev.totalMessages || 0) + 1,
+        }));
+      }
+
+      if (messageMatchesSearch(created, debouncedSearchRef.current)) {
+        setMessages((prev) => {
+          if (prev.some((m) => m._id === created._id)) return prev;
+          return [...prev, created];
+        });
+        requestAnimationFrame(() => scrollFeedToBottom('smooth'));
+      }
+    },
+    [scrollFeedToBottom]
+  );
+
   const submitMessage = async () => {
     setSendError('');
     const validationError = validateMessageContent(messageInput);
@@ -193,33 +405,66 @@ function RoomDetailView({ roomId }) {
       return;
     }
 
+    const trimmed = messageInput.trim();
+    stopTyping();
     setIsSending(true);
+
     try {
-      const res = await messagesApi.send(roomId, {
-        content: messageInput.trim(),
-      });
-      const created = res?.data;
-      if (created) {
-        setMessages((prev) => {
-          if (prev.some((m) => m._id === created._id)) return prev;
-          return [...prev, created];
-        });
-        setMsgPagination((prev) => ({
-          ...prev,
-          totalMessages: (prev.totalMessages || 0) + 1,
-        }));
+      let created = null;
+
+      if (socket && socket.connected) {
+        try {
+          const ack = await emitWithAck(socket, 'message:send', {
+            roomId,
+            content: trimmed,
+          });
+          created = ack?.data || null;
+        } catch (socketErr) {
+          // Propagate explicit 4xx validation/auth errors; fall back to REST on transport failure
+          if (socketErr.statusCode && socketErr.statusCode >= 400 && socketErr.statusCode < 500) {
+            throw socketErr;
+          }
+          const res = await messagesApi.send(roomId, { content: trimmed });
+          created = res?.data || null;
+        }
+      } else {
+        const res = await messagesApi.send(roomId, { content: trimmed });
+        created = res?.data || null;
       }
+
+      if (created) {
+        appendCreatedMessage(created);
+      }
+
       setMessageInput('');
       setMessageFieldError('');
-      requestAnimationFrame(() => {
-        if (feedRef.current) {
-          feedRef.current.scrollTop = feedRef.current.scrollHeight;
-        }
-      });
     } catch (err) {
       setSendError(err.message || 'Unable to send message. Please try again.');
     } finally {
       setIsSending(false);
+    }
+  };
+
+  const handleComposerChange = (e) => {
+    const nextValue = e.target.value;
+    setMessageInput(nextValue);
+    if (messageFieldError) setMessageFieldError('');
+
+    if (!socket || !socket.connected) return;
+
+    if (nextValue.trim().length > 0) {
+      if (!isTypingRef.current) {
+        isTypingRef.current = true;
+        socket.emit('typing:start', { roomId });
+      }
+      if (typingTimerRef.current) {
+        clearTimeout(typingTimerRef.current);
+      }
+      typingTimerRef.current = setTimeout(() => {
+        stopTyping();
+      }, TYPING_STOP_DELAY_MS);
+    } else {
+      stopTyping();
     }
   };
 
@@ -237,6 +482,32 @@ function RoomDetailView({ roomId }) {
       }
     }
   };
+
+  const handleFeedScroll = () => {
+    if (hasUnreadBelow && isFeedNearBottom()) {
+      setHasUnreadBelow(false);
+    }
+  };
+
+  const handleLoadOlder = () => {
+    prevScrollHeightRef.current = feedRef.current?.scrollHeight || null;
+    setMsgPage((p) => p + 1);
+  };
+
+  const mergedMembers = useMemo(
+    () => mergeRoomMembersWithPresence(room?.members, onlineUsers, typingUsers),
+    [room?.members, onlineUsers, typingUsers]
+  );
+
+  const onlineCount = useMemo(
+    () => mergedMembers.filter((m) => m.isOnline).length,
+    [mergedMembers]
+  );
+
+  const typingLabel = useMemo(
+    () => formatTypingLabel(typingUsers, user?._id),
+    [typingUsers, user?._id]
+  );
 
   if (isLoadingRoom) {
     return (
@@ -273,8 +544,7 @@ function RoomDetailView({ roomId }) {
     );
   }
 
-  const members = Array.isArray(room.members) ? room.members : [];
-  const memberCount = getMemberCount(room);
+  const memberCount = Math.max(getMemberCount(room), mergedMembers.length);
   const canManage = isRoomCreator(room, user);
 
   return (
@@ -380,6 +650,28 @@ function RoomDetailView({ roomId }) {
               <MessageSquare size={18} style={{ color: 'var(--color-primary)' }} aria-hidden="true" />
               <h2>Messages</h2>
               <span className="count-chip">{msgPagination.totalMessages}</span>
+
+              {connectionStatus === 'connected' ? (
+                <span className="live-badge live-badge--online" title="WebSocket connected">
+                  <span className="status-dot online" aria-hidden="true" />
+                  <span>Live</span>
+                </span>
+              ) : connectionStatus === 'connecting' || connectionStatus === 'reconnecting' ? (
+                <span className="live-badge live-badge--reconnecting">
+                  <Loader2 size={12} className="spin" aria-hidden="true" />
+                  <span>{connectionStatus === 'connecting' ? 'Connecting…' : 'Reconnecting…'}</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="live-badge live-badge--offline"
+                  onClick={reconnect}
+                  title={connectionError || 'Real-time socket offline. Click to retry.'}
+                >
+                  <WifiOff size={12} aria-hidden="true" />
+                  <span>Offline • Retry</span>
+                </button>
+              )}
             </div>
 
             <div className="input-wrap chat-search-wrapper">
@@ -405,6 +697,7 @@ function RoomDetailView({ roomId }) {
                     setSearchInput('');
                     setDebouncedSearch('');
                     setMsgPage(1);
+                    shouldScrollInitialRef.current = true;
                   }}
                   aria-label="Clear message search"
                 >
@@ -413,6 +706,19 @@ function RoomDetailView({ roomId }) {
               ) : null}
             </div>
           </div>
+
+          {roomSocketError ? (
+            <div className="alert alert-error" role="alert">
+              <AlertCircle size={18} style={{ flexShrink: 0, marginTop: '2px' }} aria-hidden="true" />
+              <div className="error-banner-body">
+                <span>{roomSocketError}</span>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={reconnect}>
+                  <RefreshCw size={14} aria-hidden="true" />
+                  <span>Reconnect</span>
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           {messagesError ? (
             <div className="alert alert-error" role="alert">
@@ -431,7 +737,12 @@ function RoomDetailView({ roomId }) {
             </div>
           ) : null}
 
-          <div ref={feedRef} className="chat-feed" aria-live="polite">
+          <div
+            ref={feedRef}
+            className="chat-feed"
+            aria-live="polite"
+            onScroll={handleFeedScroll}
+          >
             {isLoadingMessages ? (
               <div className="chat-loading" aria-busy="true">
                 <Loader2 size={20} className="spin" style={{ color: 'var(--color-primary)' }} aria-hidden="true" />
@@ -457,7 +768,7 @@ function RoomDetailView({ roomId }) {
                       type="button"
                       className="btn btn-secondary btn-sm"
                       disabled={isLoadingOlder}
-                      onClick={() => setMsgPage((p) => p + 1)}
+                      onClick={handleLoadOlder}
                     >
                       {isLoadingOlder ? (
                         <>
@@ -516,6 +827,32 @@ function RoomDetailView({ roomId }) {
             )}
           </div>
 
+          {hasUnreadBelow ? (
+            <div className="unread-jump-row">
+              <button
+                type="button"
+                className="unread-jump-btn"
+                onClick={() => scrollFeedToBottom('smooth')}
+              >
+                <ArrowDown size={14} aria-hidden="true" />
+                <span>New messages below</span>
+              </button>
+            </div>
+          ) : null}
+
+          <div className="typing-indicator-slot" aria-live="polite">
+            {typingLabel ? (
+              <div className="typing-indicator">
+                <span className="typing-dots" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+                <span>{typingLabel}</span>
+              </div>
+            ) : null}
+          </div>
+
           <form className="chat-composer" onSubmit={handleComposerSubmit} noValidate>
             {sendError ? (
               <div className="alert alert-error" role="alert">
@@ -532,11 +869,9 @@ function RoomDetailView({ roomId }) {
                 id="message-composer-input"
                 rows={2}
                 value={messageInput}
-                onChange={(e) => {
-                  setMessageInput(e.target.value);
-                  if (messageFieldError) setMessageFieldError('');
-                }}
+                onChange={handleComposerChange}
                 onKeyDown={handleComposerKeyDown}
+                onBlur={stopTyping}
                 placeholder={`Type your message in #${room.name}…`}
                 className={`input textarea chat-composer-input${
                   messageFieldError ? ' input-error' : ''
@@ -584,18 +919,26 @@ function RoomDetailView({ roomId }) {
         <aside className="card members-panel" aria-label="Squad members">
           <div className="members-panel-header">
             <h2 className="members-panel-title">Squad Members</h2>
-            <span className="count-chip">{members.length}</span>
+            <div className="members-header-badges">
+              {isConnected ? (
+                <span className="live-badge live-badge--online" title="Online right now">
+                  <span className="status-dot online" aria-hidden="true" />
+                  <span>{onlineCount} online</span>
+                </span>
+              ) : null}
+              <span className="count-chip">{mergedMembers.length}</span>
+            </div>
           </div>
 
-          {members.length === 0 ? (
+          {mergedMembers.length === 0 ? (
             <p className="field-hint">No members listed yet.</p>
           ) : (
             <ul className="members-list">
-              {members.map((member) => {
+              {mergedMembers.map((member) => {
                 const isCreator =
                   room.createdBy?._id &&
                   String(member._id) === String(room.createdBy._id);
-                const status = member.status || 'offline';
+                const status = member.liveStatus || 'offline';
 
                 return (
                   <li key={member._id} className="member-row">
@@ -607,7 +950,12 @@ function RoomDetailView({ roomId }) {
                           <span>{getUserInitials(member.username)}</span>
                         )}
                       </div>
-                      <span className="member-name">@{member.username}</span>
+                      <div className="member-name-group">
+                        <span className="member-name">@{member.username}</span>
+                        {member.isTyping ? (
+                          <span className="member-typing-tag">yapping…</span>
+                        ) : null}
+                      </div>
                     </div>
 
                     <div className="member-meta">

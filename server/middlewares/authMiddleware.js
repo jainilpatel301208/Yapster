@@ -24,8 +24,14 @@ export async function verifyAuthToken(token) {
     const secret = process.env.JWT_SECRET || 'super_secret_yapster_jwt_key_2026';
     decoded = jwt.verify(token, secret);
   } catch (error) {
-    console.error('JWT Verification Error:', error.message);
+    if (process.env.NODE_ENV !== 'test') {
+      console.error('JWT Verification Error:', error.message);
+    }
     throw new AuthError('Not authorized: Invalid or expired token.');
+  }
+
+  if (!decoded || !decoded.id) {
+    throw new AuthError('Not authorized: Invalid token payload.');
   }
 
   const user = await User.findById(decoded.id).select('-password');
@@ -50,7 +56,7 @@ export const protect = async (req, res, next) => {
   }
 
   try {
-    const token = header.split(' ')[1];
+    const token = header.slice(7).trim();
     req.user = await verifyAuthToken(token);
     return next();
   } catch (error) {

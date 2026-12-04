@@ -63,6 +63,10 @@ export async function createRoomMessage(
   { roomId, senderId, content, messageType = 'text' },
   { RoomModel = Room, MessageModel = Message } = {}
 ) {
+  if (content !== undefined && typeof content !== 'string') {
+    throw new ServiceError('Message content must be a text string.', 400);
+  }
+
   const trimmedContent = typeof content === 'string' ? content.trim() : '';
   if (!trimmedContent) {
     throw new ServiceError('Message content cannot be empty.', 400);
@@ -71,7 +75,17 @@ export async function createRoomMessage(
     throw new ServiceError('Message cannot exceed 2000 characters.', 400);
   }
 
-  const normalizedType = ALLOWED_MESSAGE_TYPES.has(messageType) ? messageType : 'text';
+  if (
+    messageType !== undefined &&
+    (typeof messageType !== 'string' || !ALLOWED_MESSAGE_TYPES.has(messageType))
+  ) {
+    throw new ServiceError(
+      'Invalid messageType. Allowed values: text, system, announcement.',
+      400
+    );
+  }
+
+  const normalizedType = messageType || 'text';
   await verifyRoomAccess(roomId, senderId, { RoomModel });
 
   const newMessage = await MessageModel.create({

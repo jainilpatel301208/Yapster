@@ -63,6 +63,25 @@ test('validateRoomForm normalizes slug and enforces create/edit limits', () => {
   assert.deepEqual(validEdit, {});
 });
 
+test('validateSignupForm rejects whitespace-only and oversized passwords', () => {
+  const wsErrors = validateSignupForm({
+    username: 'jainil_dev',
+    email: 'jainil@college.edu',
+    password: '      ',
+    confirmPassword: '      ',
+  });
+  assert.equal(wsErrors.password, 'Password cannot be whitespace only.');
+
+  const longPw = 'a'.repeat(129);
+  const longErrors = validateSignupForm({
+    username: 'jainil_dev',
+    email: 'jainil@college.edu',
+    password: longPw,
+    confirmPassword: longPw,
+  });
+  assert.equal(longErrors.password, 'Password cannot exceed 128 characters.');
+});
+
 test('validateMessageContent rejects empty or oversized messages', () => {
   assert.equal(validateMessageContent('   '), 'Please type a message before sending.');
   assert.equal(validateMessageContent('a'.repeat(2001)), 'Message cannot exceed 2000 characters.');

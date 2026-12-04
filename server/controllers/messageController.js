@@ -5,6 +5,7 @@ import {
   ServiceError,
   verifyRoomAccess,
 } from '../services/chatService.js';
+import { escapeRegex } from '../utils/validation.js';
 
 /**
  * @desc   Send a message to a room (REST + real-time Socket.io broadcast)
@@ -14,7 +15,7 @@ import {
 export const sendMessage = async (req, res, next) => {
   try {
     const { roomId } = req.params;
-    const { content, messageType } = req.body;
+    const { content, messageType } = req.body || {};
 
     const populatedMessage = await createRoomMessage({
       roomId,
@@ -64,8 +65,8 @@ export const getRoomMessages = async (req, res, next) => {
 
     const query = { roomId };
 
-    if (search && search.trim()) {
-      query.content = { $regex: search.trim(), $options: 'i' };
+    if (typeof search === 'string' && search.trim()) {
+      query.content = { $regex: escapeRegex(search.trim()), $options: 'i' };
     }
 
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);

@@ -1,4 +1,11 @@
+import mongoose from 'mongoose';
+import Message from '../models/Message.js';
 import Room from '../models/Room.js';
+import {
+  escapeRegex,
+  validateCreateRoomInput,
+  validateUpdateRoomInput,
+} from '../utils/validation.js';
 
 /**
  * @desc   Create a new Yap room
@@ -7,24 +14,15 @@ import Room from '../models/Room.js';
  */
 export const createRoom = async (req, res, next) => {
   try {
-    const { name, displayName, description, topic, isPrivate } = req.body;
-
-    if (!name) {
+    const { data, error } = validateCreateRoomInput(req.body);
+    if (error) {
       return res.status(400).json({
         success: false,
-        message: 'Room name is required (e.g. dev-squad, campus-memes).',
+        message: error,
       });
     }
 
-    const cleanName = name.trim().toLowerCase().replace(/\s+/g, '-');
-
-    // Check for name format
-    if (!/^[a-z0-9-]+$/.test(cleanName)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Room name can only contain lowercase alphanumeric characters and hyphens.',
-      });
-    }
+    const { name: cleanName, displayName, description, topic, isPrivate } = data;
 
     // Check for duplicate room name
     const existingRoom = await Room.findOne({ name: cleanName });
@@ -38,11 +36,11 @@ export const createRoom = async (req, res, next) => {
     // Create room with current user as creator and first member
     const room = await Room.create({
       name: cleanName,
-      displayName: displayName || cleanName,
-      description: description || 'A place for the squad to yap! 🗣️',
-      topic: topic || 'General chatter & updates',
+      displayName,
+      description,
+      topic,
       createdBy: req.user._id,
-      isPrivate: Boolean(isPrivate),
+      isPrivate,
       members: [req.user._id],
     });
 
@@ -75,13 +73,19 @@ export const getRooms = async (req, res, next) => {
     };
 
     // Filter by privacy if specified
-    if (isPrivate !== undefined) {
+    if (isPrivate !== undefined && isPrivate !== '') {
+      if (isPrivate !== 'true' && isPrivate !== 'false') {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid isPrivate filter. Expected "true" or "false".',
+        });
+      }
       query.$and.push({ isPrivate: isPrivate === 'true' });
     }
 
     // Search filter across name, displayName, description, and topic
-    if (search && search.trim()) {
-      const searchRegex = { $regex: search.trim(), $options: 'i' };
+    if (typeof search === 'string' && search.trim()) {
+      const searchRegex = { $regex: escapeRegex(search.trim()), $options: 'i' };
       query.$and.push({
         $or: [
           { name: searchRegex },
@@ -130,6 +134,13 @@ export const getRooms = async (req, res, next) => {
  */
 export const getRoomById = async (req, res, next) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({
+        success: false,
+        message: 'Invalid Room ID format.',
+      });
+    }
+
     const room = await Room.findById(req.params.id)
       .populate('createdBy', 'username email avatar')
       .populate('members', 'username avatar status');
@@ -142,7 +153,10 @@ export const getRoomById = async (req, res, next) => {
     }
 
     // Check privacy access
-    if (room.isPrivate && !room.members.some((m) => m._id.equals(req.user._id))) {
+    const isMember = Array.isArray(room.members)
+      ? room.members.some((m) => String(m._id || m) === String(req.user._id))
+      : false;
+    if (room.isPrivate && !isMember) {
       return res.status(403).json({
         success: false,
         message: 'Access denied: This room is private to squad members only.',
@@ -172,6 +186,21 @@ export const getRoomById = async (req, res, next) => {
  */
 export const updateRoom = async (req, res, next) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({
+        success: false,
+        message: 'Invalid Room ID format.',
+      });
+    }
+
+    const { data, error } = validateUpdateRoomInput(req.body);
+    if (error) {
+      return res.status(400).json({
+        success: false,
+        message: error,
+      });
+    }
+
     const room = await Room.findById(req.params.id);
 
     if (!room) {
@@ -182,19 +211,23 @@ export const updateRoom = async (req, res, next) => {
     }
 
     // Authorization: Only room creator can update settings
-    if (!room.createdBy.equals(req.user._id)) {
+    if (String(room.createdBy?._id || room.createdBy) !== String(req.user._id)) {
       return res.status(403).json({
         success: false,
         message: 'Access forbidden: Only the room creator can update room settings.',
       });
     }
 
-    const { displayName, description, topic, isPrivate } = req.body;
+    const { displayName, description, topic, isPrivate } = data;
 
     if (displayName !== undefined) room.displayName = displayName;
-    if (description !== undefined) room.description = description;
-    if (topic !== undefined) room.topic = topic;
-    if (isPrivate !== undefined) room.isPrivate = Boolean(isPrivate);
+    if (description !== undefined) {
+      room.description = description || 'A place for the squad to yap! 🗣️';
+    }
+    if (topic !== undefined) {
+      room.topic = topic || 'General chatter & updates';
+    }
+    if (isPrivate !== undefined) room.isPrivate = isPrivate;
 
     const updatedRoom = await room.save();
 
@@ -221,6 +254,13 @@ export const updateRoom = async (req, res, next) => {
  */
 export const deleteRoom = async (req, res, next) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({
+        success: false,
+        message: 'Invalid Room ID format.',
+      });
+    }
+
     const room = await Room.findById(req.params.id);
 
     if (!room) {
@@ -231,13 +271,14 @@ export const deleteRoom = async (req, res, next) => {
     }
 
     // Authorization: Only room creator can delete
-    if (!room.createdBy.equals(req.user._id)) {
+    if (String(room.createdBy?._id || room.createdBy) !== String(req.user._id)) {
       return res.status(403).json({
         success: false,
         message: 'Access forbidden: Only the room creator can delete this room.',
       });
     }
 
+    await Message.deleteMany({ roomId: room._id });
     await room.deleteOne();
 
     res.status(200).json({

@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { getJwtSecret } from '../config/env.js';
 import User from '../models/User.js';
 
 export class AuthError extends Error {
@@ -21,7 +22,7 @@ export async function verifyAuthToken(token) {
 
   let decoded;
   try {
-    const secret = process.env.JWT_SECRET || 'super_secret_yapster_jwt_key_2026';
+    const secret = getJwtSecret();
     decoded = jwt.verify(token, secret);
   } catch (error) {
     if (process.env.NODE_ENV !== 'test') {

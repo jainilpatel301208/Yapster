@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import cors from 'cors';
 import morgan from 'morgan';
 import { connectDB } from './config/db.js';
+import { createCorsOptions, validateProductionEnv } from './config/env.js';
 import healthRoutes from './routes/healthRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import roomRoutes from './routes/roomRoutes.js';
@@ -13,19 +14,25 @@ import { initChatSocket } from './socket/chatSocket.js';
 // Load environment variables
 dotenv.config();
 
+// Fail fast in production if required secrets are missing
+if (process.env.NODE_ENV === 'production') {
+  validateProductionEnv();
+}
+
 // Connect to Database (skipped automatically in unit test mode)
 if (process.env.NODE_ENV !== 'test') {
   connectDB();
 }
 
 const app = express();
+app.set('trust proxy', 1);
 const httpServer = http.createServer(app);
 const { io } = initChatSocket(httpServer);
 
 app.set('io', io);
 
 // Standard Middlewares
-app.use(cors());
+app.use(cors(createCorsOptions()));
 app.use(express.json());
 
 if (process.env.NODE_ENV !== 'test') {

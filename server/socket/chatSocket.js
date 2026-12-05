@@ -1,4 +1,5 @@
 import { Server } from 'socket.io';
+import { createCorsOptions } from '../config/env.js';
 import User from '../models/User.js';
 import { verifyAuthToken } from '../middlewares/authMiddleware.js';
 import {
@@ -50,10 +51,7 @@ export function initChatSocket(httpServer, deps = {}) {
   const presence = deps.presenceStore || new PresenceStore();
 
   const io = new Server(httpServer, {
-    cors: {
-      origin: process.env.CLIENT_URL || '*',
-      methods: ['GET', 'POST'],
-    },
+    cors: createCorsOptions(),
   });
 
   // Authenticate every WebSocket handshake using the same JWT logic as REST routes

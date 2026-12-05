@@ -67,7 +67,7 @@ export async function apiRequest(path, options = {}) {
     });
   } catch {
     throw new ApiError(
-      'Unable to reach the Yapster server. Ensure the backend is running on port 5001.',
+      'Unable to reach the Yapster server. Please check your connection or backend status.',
       0
     );
   }

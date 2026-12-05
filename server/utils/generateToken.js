@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { getJwtSecret } from '../config/env.js';
 
 /**
  * Generate a JSON Web Token (JWT)
@@ -6,7 +7,7 @@ import jwt from 'jsonwebtoken';
  * @returns {string} - Signed JWT
  */
 export const generateToken = (userId) => {
-  const secret = process.env.JWT_SECRET || 'super_secret_yapster_jwt_key_2026';
+  const secret = getJwtSecret();
   const expiresIn = process.env.JWT_EXPIRES_IN || '7d';
 
   return jwt.sign({ id: userId }, secret, {

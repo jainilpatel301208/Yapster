@@ -14,6 +14,7 @@ import {
   Search,
   Send,
   Trash2,
+  UserPlus,
   Users,
   WifiOff,
   X,
@@ -94,6 +95,11 @@ function RoomDetailView({ roomId }) {
   const [statusMessage, setStatusMessage] = useState('');
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+
+  const [memberIdentifier, setMemberIdentifier] = useState('');
+  const [memberError, setMemberError] = useState('');
+  const [memberSuccess, setMemberSuccess] = useState('');
+  const [isAddingMember, setIsAddingMember] = useState(false);
 
   debouncedSearchRef.current = debouncedSearch;
   userIdRef.current = user?._id ? String(user._id) : '';
@@ -372,6 +378,33 @@ function RoomDetailView({ roomId }) {
         flashMessage: res?.message || `Room '#${room?.name}' deleted.`,
       },
     });
+  };
+
+  const handleAddMember = async (e) => {
+    e.preventDefault();
+    const cleaned = memberIdentifier.trim().replace(/^@+/, '');
+    if (!cleaned) {
+      setMemberError('Enter a username or email to add.');
+      setMemberSuccess('');
+      return;
+    }
+
+    setMemberError('');
+    setMemberSuccess('');
+    setIsAddingMember(true);
+    try {
+      const res = await roomsApi.addMember(roomId, { identifier: cleaned });
+      if (res?.room) {
+        setRoom(res.room);
+      }
+      setMemberIdentifier('');
+      setMemberSuccess(res?.message || 'Member added to squad.');
+      notifyRoomsChanged();
+    } catch (err) {
+      setMemberError(err.message || 'Could not add member.');
+    } finally {
+      setIsAddingMember(false);
+    }
   };
 
   const appendCreatedMessage = useCallback(
@@ -929,6 +962,51 @@ function RoomDetailView({ roomId }) {
               <span className="count-chip">{mergedMembers.length}</span>
             </div>
           </div>
+
+          {canManage ? (
+            <form className="add-member-form" onSubmit={handleAddMember} noValidate>
+              <label htmlFor="add-member-input" className="field-label">
+                {room.isPrivate ? 'Add Squad Member' : 'Add Member'}
+              </label>
+              <div className="add-member-row">
+                <input
+                  id="add-member-input"
+                  type="text"
+                  value={memberIdentifier}
+                  onChange={(e) => {
+                    setMemberIdentifier(e.target.value);
+                    if (memberError) setMemberError('');
+                    if (memberSuccess) setMemberSuccess('');
+                  }}
+                  placeholder="@username or email"
+                  className={`input input-sm${memberError ? ' input-error' : ''}`}
+                  disabled={isAddingMember}
+                />
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-sm"
+                  disabled={isAddingMember}
+                >
+                  {isAddingMember ? (
+                    <Loader2 size={14} className="spin" aria-hidden="true" />
+                  ) : (
+                    <UserPlus size={14} aria-hidden="true" />
+                  )}
+                  <span>{isAddingMember ? 'Adding…' : 'Add'}</span>
+                </button>
+              </div>
+              {memberError ? (
+                <span className="field-error" role="alert">
+                  {memberError}
+                </span>
+              ) : null}
+              {memberSuccess ? (
+                <span className="field-success" role="status">
+                  {memberSuccess}
+                </span>
+              ) : null}
+            </form>
+          ) : null}
 
           {mergedMembers.length === 0 ? (
             <p className="field-hint">No members listed yet.</p>

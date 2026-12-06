@@ -214,3 +214,25 @@ export function validateUpdateRoomInput(body) {
 
   return { data };
 }
+
+export function validateAddRoomMemberInput(body) {
+  const { identifier, username, email } = body || {};
+  const raw = identifier !== undefined ? identifier : username !== undefined ? username : email;
+
+  if (raw === undefined || raw === null) {
+    return { error: 'Please enter a username or email to add.' };
+  }
+  if (typeof raw !== 'string') {
+    return { error: 'Username or email must be a text string.' };
+  }
+
+  const trimmed = raw.trim().replace(/^@+/, '').toLowerCase();
+  if (!trimmed) {
+    return { error: 'Please enter a username or email to add.' };
+  }
+  if (trimmed.length > 254) {
+    return { error: 'Username or email cannot exceed 254 characters.' };
+  }
+
+  return { data: { identifier: trimmed } };
+}

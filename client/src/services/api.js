@@ -169,6 +169,12 @@ export const roomsApi = {
     apiRequest(`/api/rooms/${encodeURIComponent(roomId)}`, {
       method: 'DELETE',
     }),
+
+  addMember: (roomId, { identifier }) =>
+    apiRequest(`/api/rooms/${encodeURIComponent(roomId)}/members`, {
+      method: 'POST',
+      body: { identifier },
+    }),
 };
 
 export const messagesApi = {

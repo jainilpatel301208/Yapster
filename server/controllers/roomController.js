@@ -1,8 +1,10 @@
 import mongoose from 'mongoose';
 import Message from '../models/Message.js';
 import Room from '../models/Room.js';
+import User from '../models/User.js';
 import {
   escapeRegex,
+  validateAddRoomMemberInput,
   validateCreateRoomInput,
   validateUpdateRoomInput,
 } from '../utils/validation.js';
@@ -285,6 +287,89 @@ export const deleteRoom = async (req, res, next) => {
       success: true,
       message: `Room '#${room.name}' has been permanently deleted.`,
       deletedRoomId: req.params.id,
+    });
+  } catch (error) {
+    if (error.name === 'CastError') {
+      return res.status(404).json({
+        success: false,
+        message: 'Invalid Room ID format.',
+      });
+    }
+    next(error);
+  }
+};
+
+/**
+ * @desc   Add a member by username or email to a room
+ * @route  POST /api/rooms/:id/members
+ * @access Private (Only room creator / admin)
+ */
+export const addRoomMember = async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({
+        success: false,
+        message: 'Invalid Room ID format.',
+      });
+    }
+
+    const { data, error } = validateAddRoomMemberInput(req.body);
+    if (error) {
+      return res.status(400).json({
+        success: false,
+        message: error,
+      });
+    }
+
+    const room = await Room.findById(req.params.id);
+    if (!room) {
+      return res.status(404).json({
+        success: false,
+        message: 'Room not found.',
+      });
+    }
+
+    if (String(room.createdBy?._id || room.createdBy) !== String(req.user._id)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access forbidden: Only the room creator can add members.',
+      });
+    }
+
+    const targetUser = await User.findOne({
+      $or: [{ username: data.identifier }, { email: data.identifier }],
+    });
+
+    if (!targetUser) {
+      return res.status(404).json({
+        success: false,
+        message: `No user found matching "${data.identifier}".`,
+      });
+    }
+
+    const alreadyMember = Array.isArray(room.members)
+      ? room.members.some((m) => String(m._id || m) === String(targetUser._id))
+      : false;
+
+    if (alreadyMember) {
+      return res.status(400).json({
+        success: false,
+        message: `@${targetUser.username} is already a member of #${room.name}.`,
+      });
+    }
+
+    room.members = Array.isArray(room.members) ? room.members : [];
+    room.members.push(targetUser._id);
+    await room.save();
+
+    const populatedRoom = await Room.findById(room._id)
+      .populate('createdBy', 'username email avatar')
+      .populate('members', 'username avatar status');
+
+    res.status(200).json({
+      success: true,
+      message: `Added @${targetUser.username} to #${room.name}.`,
+      room: populatedRoom,
     });
   } catch (error) {
     if (error.name === 'CastError') {

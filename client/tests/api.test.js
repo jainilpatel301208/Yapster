@@ -160,6 +160,7 @@ test('roomsApi.create, update, remove and messagesApi.send issue expected mutati
       isPrivate: true,
     });
     await roomsApi.remove('room_42');
+    await roomsApi.addMember('room_42', { identifier: 'alex_dev' });
     await messagesApi.send('room_42', { content: 'Hey squad!' });
 
     assert.equal(calls[0].url, '/api/rooms');
@@ -173,9 +174,13 @@ test('roomsApi.create, update, remove and messagesApi.send issue expected mutati
     assert.equal(calls[2].url, '/api/rooms/room_42');
     assert.equal(calls[2].method, 'DELETE');
 
-    assert.equal(calls[3].url, '/api/rooms/room_42/messages');
+    assert.equal(calls[3].url, '/api/rooms/room_42/members');
     assert.equal(calls[3].method, 'POST');
-    assert.deepEqual(JSON.parse(calls[3].body), {
+    assert.deepEqual(JSON.parse(calls[3].body), { identifier: 'alex_dev' });
+
+    assert.equal(calls[4].url, '/api/rooms/room_42/messages');
+    assert.equal(calls[4].method, 'POST');
+    assert.deepEqual(JSON.parse(calls[4].body), {
       content: 'Hey squad!',
       messageType: 'text',
     });

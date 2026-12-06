@@ -1,40 +1,10 @@
-import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { Zap } from 'lucide-react';
-import { healthApi } from '../services/api';
 
 /**
- * Shared authentication shell with Yapster branding, Login/Sign Up route tabs,
- * and subtle backend connectivity status indicator.
+ * Shared authentication shell with Yapster branding and Login/Sign Up route tabs.
  */
 export default function AuthShell({ title, subtitle, footer, children }) {
-  const [serverStatus, setServerStatus] = useState('checking');
-
-  useEffect(() => {
-    let active = true;
-    healthApi
-      .check()
-      .then((res) => {
-        if (!active) return;
-        setServerStatus(res?.status === 'OK' ? 'online' : 'degraded');
-      })
-      .catch(() => {
-        if (!active) return;
-        setServerStatus('offline');
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const statusLabel =
-    serverStatus === 'online'
-      ? 'API Connected'
-      : serverStatus === 'offline'
-        ? 'API Unreachable'
-        : 'Checking API...';
-
   return (
     <main className="auth-page">
       <div className="auth-container">
@@ -79,22 +49,6 @@ export default function AuthShell({ title, subtitle, footer, children }) {
 
           {footer && <div className="auth-footer">{footer}</div>}
         </section>
-
-        <div className="auth-meta-bar">
-          <span className="status-pill" aria-live="polite">
-            <span
-              className={`status-dot${
-                serverStatus === 'online'
-                  ? ' online'
-                  : serverStatus === 'offline'
-                    ? ' offline'
-                    : ''
-              }`}
-              aria-hidden="true"
-            />
-            {statusLabel}
-          </span>
-        </div>
       </div>
     </main>
   );

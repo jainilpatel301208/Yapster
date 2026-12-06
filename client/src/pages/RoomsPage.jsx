@@ -20,7 +20,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import RoomFormModal from '../components/RoomFormModal';
 import { useAuth } from '../context/AuthContext';
-import { healthApi, roomsApi } from '../services/api';
+import { roomsApi } from '../services/api';
 import { getMemberCount, isRoomCreator, notifyRoomsChanged } from '../utils/format';
 
 const PAGE_LIMIT = 6;
@@ -51,7 +51,6 @@ export default function RoomsPage() {
   });
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
-  const [healthStatus, setHealthStatus] = useState('Checking…');
   const [refreshTick, setRefreshTick] = useState(0);
 
   const [flashMessage, setFlashMessage] = useState('');
@@ -73,23 +72,6 @@ export default function RoomsPage() {
     }, 300);
     return () => clearTimeout(timer);
   }, [searchInput]);
-
-  useEffect(() => {
-    let active = true;
-    healthApi
-      .check()
-      .then((data) => {
-        if (active) {
-          setHealthStatus(data?.status === 'OK' ? 'API Connected' : 'API Online');
-        }
-      })
-      .catch(() => {
-        if (active) setHealthStatus('API Offline');
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   useEffect(() => {
     let active = true;
@@ -210,16 +192,6 @@ export default function RoomsPage() {
           </div>
 
           <div className="header-actions">
-            <span className="status-pill" aria-live="polite">
-              <span
-                className={`status-dot ${
-                  healthStatus === 'API Offline' ? 'offline' : 'online'
-                }`}
-                aria-hidden="true"
-              />
-              <span>{healthStatus}</span>
-            </span>
-
             <button
               type="button"
               className="btn btn-primary"

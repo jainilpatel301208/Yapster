@@ -707,3 +707,70 @@ test('Messages API validates input, enforces private access, supports regex-safe
     ['Msg 2: c++ bug [fixed]', 'Msg 3: testing pagination']
   );
 });
+
+test('POST /api/rooms/:id/members validates input, enforces creator ownership, and grants Squad Only access', async () => {
+  const creator = await signupUser({ username: 'squad_lead', email: 'lead@college.edu' });
+  const friend = await signupUser({ username: 'squad_mate', email: 'mate@college.edu' });
+  const stranger = await signupUser({ username: 'stranger_user', email: 'stranger@college.edu' });
+
+  const privRoom = await apiFetch('/api/rooms', {
+    method: 'POST',
+    token: creator.data.token,
+    body: { name: 'secret-squad', isPrivate: true },
+  });
+  const roomId = privRoom.data.room._id;
+
+  // Friend cannot view private room before being added
+  const blockedBefore = await apiFetch(`/api/rooms/${roomId}`, {
+    token: friend.data.token,
+  });
+  assert.equal(blockedBefore.status, 403);
+
+  // Non-creator cannot add members
+  const nonCreatorAdd = await apiFetch(`/api/rooms/${roomId}/members`, {
+    method: 'POST',
+    token: stranger.data.token,
+    body: { identifier: 'squad_mate' },
+  });
+  assert.equal(nonCreatorAdd.status, 403);
+
+  // Empty identifier returns 400
+  const emptyInput = await apiFetch(`/api/rooms/${roomId}/members`, {
+    method: 'POST',
+    token: creator.data.token,
+    body: { identifier: '   ' },
+  });
+  assert.equal(emptyInput.status, 400);
+
+  // Unknown user returns 404
+  const unknownUser = await apiFetch(`/api/rooms/${roomId}/members`, {
+    method: 'POST',
+    token: creator.data.token,
+    body: { identifier: 'nobody_here' },
+  });
+  assert.equal(unknownUser.status, 404);
+
+  // Creator adds friend with leading @ and mixed case
+  const added = await apiFetch(`/api/rooms/${roomId}/members`, {
+    method: 'POST',
+    token: creator.data.token,
+    body: { identifier: '@Squad_Mate' },
+  });
+  assert.equal(added.status, 200);
+  assert.equal(added.data.room.members.length, 2);
+  assert.ok(added.data.room.members.some((m) => m.username === 'squad_mate'));
+
+  // Duplicate add returns 400
+  const duplicate = await apiFetch(`/api/rooms/${roomId}/members`, {
+    method: 'POST',
+    token: creator.data.token,
+    body: { identifier: 'mate@college.edu' },
+  });
+  assert.equal(duplicate.status, 400);
+
+  // Friend can now access the Squad Only room
+  const allowedAfter = await apiFetch(`/api/rooms/${roomId}`, {
+    token: friend.data.token,
+  });
+  assert.equal(allowedAfter.status, 200);
+});

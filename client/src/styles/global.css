@@ -1153,6 +1153,32 @@ button {
   font-weight: 600;
 }
 
+.add-member-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.add-member-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.input-sm {
+  height: 36px;
+  padding: 0 11px;
+  font-size: 0.875rem;
+  min-width: 0;
+}
+
+.field-success {
+  font-size: 0.8125rem;
+  color: var(--color-success);
+}
+
 @media (max-width: 960px) {
   .room-detail-grid {
     grid-template-columns: 1fr;

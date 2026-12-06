@@ -1,5 +1,6 @@
 import express from 'express';
 import {
+  addRoomMember,
   createRoom,
   getRooms,
   getRoomById,
@@ -26,5 +27,7 @@ router.route('/:id')
   .get(getRoomById)    // READ: Get single room details
   .put(updateRoom)     // UPDATE: Update room topic/details (creator only)
   .delete(deleteRoom); // DELETE: Delete room (creator only)
+
+router.post('/:id/members', addRoomMember); // Add squad member (creator only)
 
 export default router;

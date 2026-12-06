@@ -189,13 +189,13 @@ button {
 }
 
 .input:hover:not(:disabled) {
-  border-color: #475569;
+  border-color: #525252;
 }
 
 .input:focus {
   outline: none;
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18);
+  box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.2);
 }
 
 .input.input-error {
@@ -287,8 +287,8 @@ button {
   place-items: center;
   padding: 24px 16px;
   background:
-    radial-gradient(circle at 15% 15%, rgba(245, 158, 11, 0.08), transparent 42%),
-    radial-gradient(circle at 85% 80%, rgba(56, 189, 248, 0.07), transparent 45%),
+    radial-gradient(circle at 15% 15%, rgba(250, 204, 21, 0.09), transparent 42%),
+    radial-gradient(circle at 85% 80%, rgba(250, 204, 21, 0.05), transparent 45%),
     var(--color-bg);
 }
 
@@ -409,7 +409,7 @@ button {
   top: 0;
   z-index: 20;
   height: var(--header-height);
-  background-color: rgba(19, 26, 43, 0.92);
+  background-color: rgba(17, 17, 17, 0.92);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--color-border);
   padding: 0 20px;
@@ -820,7 +820,7 @@ button {
   background: linear-gradient(
     90deg,
     var(--color-surface-elevated) 25%,
-    rgba(148, 163, 184, 0.16) 50%,
+    rgba(255, 255, 255, 0.08) 50%,
     var(--color-surface-elevated) 75%
   );
   background-size: 200% 100%;
@@ -1005,12 +1005,12 @@ button {
 }
 
 .message-item--self {
-  border-color: rgba(245, 158, 11, 0.35);
-  background-color: rgba(245, 158, 11, 0.06);
+  border-color: rgba(250, 204, 21, 0.38);
+  background-color: rgba(250, 204, 21, 0.07);
 }
 
 .message-item--system {
-  border-color: rgba(56, 189, 248, 0.3);
+  border-color: rgba(250, 204, 21, 0.35);
   background-color: var(--color-accent-soft);
 }
 
@@ -1301,7 +1301,7 @@ button {
 
 .privacy-option--active {
   border-color: var(--color-primary);
-  background-color: rgba(245, 158, 11, 0.08);
+  background-color: rgba(250, 204, 21, 0.08);
   color: var(--color-primary);
 }
 
@@ -1310,7 +1310,7 @@ button {
   position: fixed;
   inset: 0;
   z-index: 50;
-  background-color: rgba(3, 7, 18, 0.75);
+  background-color: rgba(0, 0, 0, 0.78);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
@@ -1608,8 +1608,8 @@ button {
 
 .live-badge--reconnecting {
   background-color: var(--color-warning-soft);
-  border-color: rgba(245, 158, 11, 0.35);
-  color: #fcd34d;
+  border-color: rgba(250, 204, 21, 0.35);
+  color: #fde047;
 }
 
 .live-badge--offline {
@@ -1635,8 +1635,8 @@ button {
   gap: 6px;
   padding: 5px 14px;
   border-radius: var(--radius-full);
-  border: 1px solid rgba(245, 158, 11, 0.45);
-  background-color: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  background-color: rgba(250, 204, 21, 0.14);
   color: var(--color-primary-hover);
   font-size: 0.78rem;
   font-weight: 600;
@@ -1645,7 +1645,7 @@ button {
 }
 
 .unread-jump-btn:hover {
-  background-color: rgba(245, 158, 11, 0.24);
+  background-color: rgba(250, 204, 21, 0.24);
 }
 
 .typing-indicator-slot {

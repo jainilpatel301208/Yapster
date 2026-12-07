@@ -31,7 +31,7 @@ The repository includes [render.yaml](../render.yaml) configured for `server/`.
    - `MONGODB_URI` = your MongoDB Atlas URI from Step 1
    - `JWT_SECRET` = a long random secret (at least 32 characters; Render can auto-generate)
    - `JWT_EXPIRES_IN` = `7d`
-   - `CLIENT_URL` = your deployed frontend URL (comma-separated if multiple, e.g. `https://yapster.vercel.app`)
+   - `CLIENT_URL` = your deployed frontend URL (comma-separated if multiple, and supports `*` wildcards for Vercel preview/branch URLs, e.g. `https://yapster.vercel.app,https://yapster-*-<vercel-user>.vercel.app`)
 4. Deploy and verify `https://<your-render-service>.onrender.com/health` returns `"status": "OK"` and `"database": { "status": "connected" }`.
 
 ---
@@ -42,10 +42,11 @@ The repository includes [client/vercel.json](../client/vercel.json) (and [client
 
 1. In [Vercel](https://vercel.com), click **Add New → Project** and import this repository.
 2. Set **Root Directory** to `client` (Framework Preset: **Vite**).
-3. Add the **Environment Variable**:
+3. Add the **Environment Variable** for **both Production and Preview** environments:
    - `VITE_API_URL` = `https://<your-render-service>.onrender.com` (no trailing slash)
-4. Deploy.
-5. Copy the resulting Vercel URL (e.g. `https://yapster-app.vercel.app`) and add it to `CLIENT_URL` in your Render backend environment variables, then trigger a backend redeploy so CORS & Socket.io accept requests from your live frontend.
+4. Deploy (or **Redeploy** if you added/updated `VITE_API_URL` after the first build).
+5. Copy the resulting Vercel **Production** URL (e.g. `https://yapster-app.vercel.app`) and add it (plus any preview wildcard like `https://yapster-*-<vercel-user>.vercel.app`) to `CLIENT_URL` in your Render backend environment variables, then trigger a backend redeploy so CORS & Socket.io accept requests from your live frontend.
+6. Share the **Production** URL with others. If sharing branch/preview URLs (e.g. `*-git-main-*.vercel.app`), disable **Vercel Authentication** under **Project Settings → Deployment Protection** so other devices don't get blocked by an access request prompt.
 
 ---
 

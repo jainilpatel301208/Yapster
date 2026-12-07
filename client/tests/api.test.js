@@ -88,6 +88,24 @@ test('apiRequest surfaces helpful message on network failure', async () => {
   }
 });
 
+test('apiRequest rejects unexpected HTML fallback responses with helpful ApiError', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    new Response('<!doctype html><html></html>', {
+      status: 200,
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+    });
+
+  try {
+    await assert.rejects(
+      () => apiRequest('/api/auth/login', { method: 'POST', token: null }),
+      (err) => err instanceof ApiError && /VITE_API_URL/i.test(err.message)
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('roomsApi.list serializes search, privacy, and pagination params cleanly', async () => {
   const originalFetch = globalThis.fetch;
   const urls = [];

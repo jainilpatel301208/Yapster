@@ -39,14 +39,30 @@ export function getAllowedOrigins(rawClientUrl = process.env.CLIENT_URL) {
 }
 
 /**
+ * Converts an origin pattern (supporting `*` wildcards) into a safe RegExp.
+ */
+function originPatternToRegex(pattern) {
+  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+  const regexBody = escaped.replace(/\*/g, '[a-zA-Z0-9.-]+');
+  return new RegExp(`^${regexBody}$`, 'i');
+}
+
+/**
  * Checks whether an incoming request Origin is allowed by CLIENT_URL policy.
+ * Supports exact origins and `*` wildcard patterns (e.g. `https://yapster-*-user.vercel.app`).
  */
 export function isOriginAllowed(origin, allowedOrigins = getAllowedOrigins()) {
   // Allow same-origin / non-browser requests (curl, server health checks, mobile apps)
   if (!origin) return true;
   if (!allowedOrigins) return true;
   const normalized = String(origin).trim().replace(/\/$/, '');
-  return allowedOrigins.includes(normalized);
+  return allowedOrigins.some((entry) => {
+    if (entry === normalized) return true;
+    if (entry.includes('*')) {
+      return originPatternToRegex(entry).test(normalized);
+    }
+    return false;
+  });
 }
 
 /**

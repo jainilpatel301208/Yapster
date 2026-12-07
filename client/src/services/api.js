@@ -37,13 +37,22 @@ export function setStoredToken(token) {
   }
 }
 
+function isRemoteBrowserWithLocalApi(baseUrl) {
+  if (typeof window === 'undefined' || !window.location?.hostname) return false;
+  const pageHost = window.location.hostname;
+  const isLocalPage = pageHost === 'localhost' || pageHost === '127.0.0.1';
+  if (isLocalPage) return false;
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(baseUrl);
+}
+
 /**
  * Perform a JSON HTTP request against the Yapster backend API.
  * Automatically attaches Bearer token when available.
  */
 export async function apiRequest(path, options = {}) {
   const { method = 'GET', body, token = getStoredToken(), headers = {} } = options;
-  const url = `${getApiBaseUrl()}${path}`;
+  const baseUrl = getApiBaseUrl();
+  const url = `${baseUrl}${path}`;
 
   const requestHeaders = {
     Accept: 'application/json',
@@ -66,10 +75,10 @@ export async function apiRequest(path, options = {}) {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new ApiError(
-      'Unable to reach the Yapster server. Please check your connection or backend status.',
-      0
-    );
+    const message = isRemoteBrowserWithLocalApi(baseUrl)
+      ? 'Yapster is pointing to localhost instead of the live backend. Set VITE_API_URL in Vercel and redeploy.'
+      : 'Unable to reach the Yapster server. Please check your connection, CORS settings, or backend status.';
+    throw new ApiError(message, 0);
   }
 
   let data = null;
@@ -80,6 +89,11 @@ export async function apiRequest(path, options = {}) {
     } catch {
       data = null;
     }
+  } else if (response.ok && contentType.includes('text/html')) {
+    throw new ApiError(
+      'Received HTML instead of JSON from the API. Check that VITE_API_URL is configured and redeployed.',
+      response.status || 502
+    );
   }
 
   if (!response.ok) {

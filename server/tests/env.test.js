@@ -31,14 +31,22 @@ test('getJwtSecret requires explicit JWT_SECRET in production and falls back in 
   }
 });
 
-test('getAllowedOrigins and isOriginAllowed handle comma-separated URLs and trailing slashes', () => {
-  const origins = getAllowedOrigins('https://yapster.vercel.app/, http://localhost:5173 ');
-  assert.deepEqual(origins, ['https://yapster.vercel.app', 'http://localhost:5173']);
+test('getAllowedOrigins and isOriginAllowed handle comma-separated URLs, wildcards, and trailing slashes', () => {
+  const origins = getAllowedOrigins(
+    'https://yapster.vercel.app/, https://yapster-*-jainil4.vercel.app, http://localhost:5173 '
+  );
+  assert.deepEqual(origins, [
+    'https://yapster.vercel.app',
+    'https://yapster-*-jainil4.vercel.app',
+    'http://localhost:5173',
+  ]);
 
   assert.equal(isOriginAllowed('https://yapster.vercel.app', origins), true);
+  assert.equal(isOriginAllowed('https://yapster-git-main-jainil4.vercel.app', origins), true);
   assert.equal(isOriginAllowed('http://localhost:5173/', origins), true);
   assert.equal(isOriginAllowed(undefined, origins), true);
   assert.equal(isOriginAllowed('https://evil.example.com', origins), false);
+  assert.equal(isOriginAllowed('https://yapster-git-main-jainil4.vercel.app.evil.com', origins), false);
   assert.equal(isOriginAllowed('https://any.example.com', getAllowedOrigins('*')), true);
 });
 
